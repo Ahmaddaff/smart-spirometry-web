@@ -8,8 +8,8 @@ const isVercel = Boolean(env.VERCEL);
 
 // Vercel serverless memotong function pada 60 detik (vercel.json maxDuration).
 // Beri ruang untuk primary + dua cadangan sebelum function dihentikan.
-const PRIMARY_TIMEOUT_CAP = isVercel ? 30000 : 90000;
-const FALLBACK_TIMEOUT_CAP = isVercel ? 12000 : 30000;
+const PRIMARY_TIMEOUT_CAP = isVercel ? 25000 : 90000;
+const FALLBACK_TIMEOUT_CAP = isVercel ? 15000 : 30000;
 
 function int(value, fallback) {
   const n = parseInt(value, 10);

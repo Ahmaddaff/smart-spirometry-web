@@ -460,8 +460,8 @@
   }
   .footer-watermark span { display: block; flex: 0 0 auto; }
   html.light .footer-watermark {
-    color: color-mix(in srgb, var(--c-line) 45%, transparent);
-    -webkit-text-stroke: 1px rgba(14, 124, 134, .08);
+    color: rgba(14, 124, 134, .18);
+    -webkit-text-stroke: 0;
   }
   .footer-watermark-line {
     height: 1px;
@@ -483,7 +483,7 @@
   .footer-logo { width: 230px; max-width: 72vw; height: auto; object-fit: contain; }
   .footer-desc {
     margin-top: 12px;
-    max-width: 320px;
+    max-width: 600px;
     font-size: 12px;
     line-height: 1.75;
     color: var(--c-sub);
@@ -929,9 +929,11 @@
       <div class="footer-brand">
         <img src="/breathesync-logo-wide.png?v=2" alt="BreatheSync" class="footer-logo">
         <p class="footer-desc">
-          Smart Spirometry · Universitas Amikom Purwokerto — Purbalingga,
-          Jawa Tengah, Indonesia. Sistem pemantauan fungsi paru berbasis IoT
-          untuk membantu pembacaan hasil pemeriksaan peak flow pasien.
+          Dikembangkan oleh Tim BreatheSync<br>
+          Fakultas Ilmu Komputer, Universitas Amikom Purwokerto.<br>
+          Platform pemantauan fungsi paru dan peak flow berbasis IoT dengan dukungan
+          infrastruktur database Cloud Aiven serta integrasi multi-model AI:
+          GLM-5.3-Flash (utama), MiniMax M3.1 Flash (backup 1), dan Gemini 3.8 Flash (backup 2).
         </p>
         <p class="footer-note"><span aria-hidden="true"></span>Sistem ini bukan pengganti diagnosis medis</p>
       </div>

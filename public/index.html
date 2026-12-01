@@ -218,6 +218,89 @@
   html.light .bg-amber-500\/10   { background: rgba(245,158,11,.09); }
   html.light .bg-violet-500\/10  { background: rgba(139,92,246,.08); }
 
+  /* ── Laporan rinci: accordion ────────────────────────────────
+     Semua informasi tetap ada, hanya dikelompokkan supaya pembaca
+     bisa memilih kedalaman yang dibutuhkan. */
+  details.lap {
+    border: 1px solid var(--c-line);
+    border-radius: .85rem;
+    overflow: hidden;
+    background: var(--c-card);
+  }
+  details.lap + details.lap { margin-top: .6rem; }
+  details.lap > summary {
+    list-style: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+    padding: .8rem .9rem;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--c-ink);
+    transition: background .18s ease;
+  }
+  details.lap > summary::-webkit-details-marker { display: none; }
+  details.lap > summary:hover { background: var(--c-elev); }
+  details.lap > summary:focus-visible { outline: 2px solid var(--c-accent); outline-offset: -2px; }
+  details.lap > summary .lap-ikon {
+    width: 1.6rem; height: 1.6rem; flex: none;
+    display: grid; place-items: center;
+    border-radius: .5rem;
+    background: var(--c-accent-soft);
+    color: var(--c-accent);
+  }
+  details.lap > summary .lap-count {
+    font-size: 11px; font-weight: 600;
+    color: var(--c-sub);
+    background: var(--c-elev2);
+    border: 1px solid var(--c-line);
+    border-radius: 9999px;
+    padding: .1rem .5rem;
+    white-space: nowrap;
+  }
+  details.lap > summary .chev {
+    margin-left: auto; flex: none;
+    color: var(--c-sub);
+    transition: transform .2s ease;
+  }
+  details.lap[open] > summary .chev { transform: rotate(180deg); }
+  details.lap > .lap-isi {
+    padding: .9rem;
+    border-top: 1px solid var(--c-line);
+    background: var(--c-card);
+  }
+  .lap-toolbar {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: .75rem; flex-wrap: wrap; margin-bottom: .6rem;
+  }
+  .lap-link {
+    font-size: 12px; font-weight: 700;
+    color: var(--c-accent);
+    background: none; border: 0; padding: .2rem .35rem;
+    cursor: pointer; border-radius: .4rem;
+  }
+  .lap-link:hover { text-decoration: underline; }
+  .lap-link:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; }
+
+  /* ── Cetak / simpan PDF ────────────────────────────────────── */
+  @media print {
+    @page { margin: 12mm; }
+    html {
+      --c-app: #FFFFFF; --c-card: #FFFFFF; --c-elev: #FFFFFF; --c-elev2: #FFFFFF;
+      --c-ink: #000000; --c-ink2: #1F2937; --c-sub: #475569; --c-sub2: #475569;
+      --c-line: #CBD5E1; --c-accent: #0E7C86; --c-accent-soft: #EEF7F7;
+      --c-accent-line: #9BC5C8; --c-accent-ink: #FFFFFF; --c-shadow: none;
+    }
+    body { background: #FFFFFF !important; }
+    * { box-shadow: none !important; text-shadow: none !important; }
+    .no-print, #modal-pasien { display: none !important; }
+    details.lap { break-inside: avoid; }
+    details.lap > summary { cursor: default; }
+    details.lap > .lap-isi { display: block !important; }
+    canvas { max-height: 260px; }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     * { animation-duration: .01ms !important; transition-duration: .01ms !important; }
   }
@@ -325,12 +408,12 @@
         </div>
 
         <div class="grid grid-cols-2 gap-2 mb-3">
-          <div class="bg-elev border border-line rounded-lg px-2.5 py-2">
-            <p class="text-[12px] text-sub">Target Prediksi</p>
+          <div class="bg-elev border border-line rounded-lg px-2.5 py-2" title="Perkiraan PEF untuk pasien dengan usia, gender, dan tinggi serupa">
+            <p class="text-[12px] text-sub">Target Prediksi <span aria-hidden="true">ⓘ</span></p>
             <p id="target-value" class="text-sm font-bold text-accent">—</p>
           </div>
-          <div class="bg-elev border border-line rounded-lg px-2.5 py-2">
-            <p class="text-[12px] text-sub">Capaian</p>
+          <div class="bg-elev border border-line rounded-lg px-2.5 py-2" title="PEF terbaik dibagi target prediksi, dalam persentase">
+            <p class="text-[12px] text-sub">Capaian <span aria-hidden="true">ⓘ</span></p>
             <p id="pct-value" class="text-sm font-bold text-ink2">—</p>
           </div>
         </div>
@@ -338,6 +421,10 @@
         <div id="zone-badge" class="zone zone-menunggu w-full text-center py-3 rounded-xl font-bold text-[13px]">
           Menunggu Data…
         </div>
+
+        <p id="pef-arti" class="text-[12px] text-sub leading-relaxed mt-3 pt-3 border-t border-line">
+          PEF adalah kecepatan maksimum udara saat Anda meniup. Nilainya dibandingkan dengan perkiraan untuk usia dan tinggi Anda.
+        </p>
       </div>
 
       <!-- Progres tiupan -->
@@ -417,6 +504,9 @@
         <button id="btn-ulang-diagnosa" onclick="ulangDiagnosa()" class="hidden px-3 py-1.5 text-[12px] font-semibold rounded-lg bg-elev2 hover:bg-elev text-ink2 border border-line transition">
           Analisa Ulang
         </button>
+        <button id="btn-cetak" onclick="window.print()" class="hidden no-print px-3 py-1.5 text-[12px] font-semibold rounded-lg bg-accent-soft hover:brightness-110 text-accent border border-accent-line transition">
+          Cetak Laporan
+        </button>
       </div>
     </div>
 
@@ -440,6 +530,7 @@ const state = {
   allowSimulate: false,
   timer: null,
   busy: false,
+  openSections: null,
 };
 
 const el = (id) => document.getElementById(id);
@@ -630,6 +721,7 @@ function render(data) {
   badge.className = `zone ${zoneClass(s.zoneKey)} w-full text-center py-3 rounded-xl font-bold text-[13px]`;
   badge.textContent = s.attemptCount > 0 ? s.zoneLabel : 'Menunggu Data…';
 
+  renderArtiPef(s);
   renderDots(s.attemptCount);
   renderPatient(s);
   renderTable(data.attempts);
@@ -637,6 +729,22 @@ function render(data) {
   renderDiagnosis(data);
 
   el('btn-ulang-diagnosa').classList.toggle('hidden', !(s.attemptCount >= state.required && data.diagnosis));
+}
+
+/** Kalimat awam yang menjelaskan angka PEF tanpa jargon medis. */
+function renderArtiPef(s) {
+  const box = el('pef-arti');
+  if (!box) return;
+  if (!s.attemptCount) {
+    box.textContent = 'PEF adalah kecepatan maksimum udara saat Anda meniup. Nilainya dibandingkan dengan perkiraan untuk usia dan tinggi Anda.';
+    return;
+  }
+  const teks = {
+    hijau: 'Artinya: aliran udara Anda masih dalam batas normal dibanding pasien seusia dan setinggi Anda.',
+    kuning: 'Artinya: aliran udara lebih rendah dari biasanya. Perlu perhatian dan pengukuran ulang.',
+    merah: 'Artinya: aliran udara sangat rendah. Sebaiknya segera dapatkan pemeriksaan medis.',
+  };
+  box.textContent = teks[s.zoneKey] || teks.hijau;
 }
 
 function renderDots(count) {
@@ -651,9 +759,11 @@ function renderDots(count) {
 
   const hint = el('attempt-hint');
   if (count >= required) {
-    hint.innerHTML = '<span class="text-emerald-400 font-semibold">Tiupan minimum terpenuhi.</span> Diagnosa AI dijalankan otomatis.';
+    hint.innerHTML = '<span class="text-emerald-400 font-semibold">✓ Pengukuran lengkap.</span> Analisa otomatis tersedia di bagian Diagnosa AI.';
+  } else if (count === 0) {
+    hint.textContent = 'Tiup ke alat 3 kali, atau gunakan tombol simulasi di bawah untuk mencoba.';
   } else {
-    hint.textContent = `Lakukan ${required - count} tiupan lagi untuk memicu diagnosa AI.`;
+    hint.innerHTML = `Sudah <span class="font-bold text-accent">${count} tiupan</span>. Sisa ${required - count} lagi untuk menghasilkan analisa.`;
   }
 }
 
@@ -836,6 +946,21 @@ const PATTERN_CLASS = {
 
 const LIK_CLASS = { Tinggi: 'lik-Tinggi', Sedang: 'lik-Sedang', Rendah: 'lik-Rendah' };
 
+/** Ikon kecil untuk judul seksi laporan. */
+const LAP_ICON = {
+  penjelasan: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h6"/>',
+  rencana: '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
+  kualitas: '<path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M13.2 2.8a10 10 0 0 1 0 18.4"/><path d="M10.8 2.8a10 10 0 0 0 0 18.4"/>',
+  teknis: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
+};
+
+/** Buka / tutup semua seksi laporan (dipanggil dari toolbar). */
+function setSemuaLaporan(buka) {
+  const sections = Array.from(document.querySelectorAll('#diagnosa-body details.lap'));
+  sections.forEach((d) => { d.open = buka; });
+  state.openSections = new Set(buka ? sections.map((d) => d.dataset.sec) : []);
+}
+
 function renderDiagnosis(data) {
   const box = el('diagnosa-body');
   const s = data.session;
@@ -843,6 +968,7 @@ function renderDiagnosis(data) {
 
   // Screen reader diberi tahu saat AI masih bekerja / selesai
   box.setAttribute('aria-busy', s.diagnosisStatus === 'pending' ? 'true' : 'false');
+  el('btn-cetak').classList.add('hidden');
 
   if (s.diagnosisStatus === 'pending') {
     box.innerHTML = `
@@ -850,6 +976,7 @@ function renderDiagnosis(data) {
         <div class="mt-1 w-4 h-4 rounded-full border-2 border-violet-400 border-t-transparent animate-spin"></div>
         <div class="flex-1">
           <p class="text-xs font-semibold text-violet-300">AI sedang menganalisis hasil pemeriksaan…</p>
+          <p class="text-[12px] text-sub mt-1">Biasanya membutuhkan 20–40 detik. Anda tetap bisa melihat bagian lain selama menunggu.</p>
           <div class="mt-3 space-y-2">
             <div class="skeleton h-3 w-3/4"></div>
             <div class="skeleton h-3 w-full"></div>
@@ -864,7 +991,8 @@ function renderDiagnosis(data) {
     box.innerHTML = `
       <div class="bg-rose-500/10 border border-rose-500/30 rounded-xl p-3">
         <p class="text-xs font-semibold text-rose-300">Diagnosa gagal dijalankan.</p>
-        <p class="text-[12px] text-rose-400/80 mt-1">${escapeHtml(s.diagnosisError || 'Kesalahan tidak diketahui')}</p>
+        <p class="text-[12px] text-sub mt-1">${escapeHtml(s.diagnosisError || 'Kesalahan tidak diketahui')}</p>
+        <p class="text-[12px] text-sub2 mt-1">Periksa koneksi AI lalu gunakan tombol “Analisa Ulang”.</p>
       </div>`;
     return;
   }
@@ -873,15 +1001,28 @@ function renderDiagnosis(data) {
     const left = Math.max(0, state.required - s.attemptCount);
     box.innerHTML = `
       <div class="border border-dashed border-line rounded-xl p-6 text-center">
-        <p class="text-xs text-sub">Belum ada diagnosa.</p>
-        <p class="text-[12px] text-sub2 mt-1">Selesaikan ${left} tiupan lagi — diagnosa muncul otomatis setelah ${state.required} tiupan.</p>
+        <p class="text-[13px] font-semibold text-ink">Belum ada analisa</p>
+        <p class="text-[12px] text-sub mt-1">Selesaikan ${left} tiupan lagi — hasil muncul otomatis setelah ${state.required} tiupan.</p>
       </div>`;
     return;
   }
 
+  // Polling mengganti innerHTML tiap 1,5 detik. Simpan seksi yang sedang
+  // dibuka supaya pilihan pembaca tidak hilang dengan sendirinya.
+  const bukaSebelumnya = new Set(
+    Array.from(box.querySelectorAll('details.lap[open]')).map((d) => d.dataset.sec)
+  );
+  if (state.openSections) state.openSections.forEach((k) => bukaSebelumnya.add(k));
+  else bukaSebelumnya.add('penjelasan'); // pertama kali: seksi penjelasan terbuka
+
+  el('btn-cetak').classList.remove('hidden');
+
   const q = diag.qualityMetrics || {};
   const interp = diag.interpretation || {};
   const fu = diag.follow_up || {};
+  const RESULTS = ['segera', 'minggu_1_2', 'jangka_panjang'];
+  const jumlahLangkah = RESULTS.reduce((n, k) => n + (fu[k] || []).length, 0)
+    + (diag.recommended_tests || []).length + (diag.patient_education || []).length;
 
   const list = (items, marker) =>
     items && items.length
@@ -933,16 +1074,87 @@ function renderDiagnosis(data) {
       ${list(items, '›')}
     </div>`;
 
+  const detail = (key, judul, count, isi) => `
+    <details class="lap" data-sec="${key}" ${bukaSebelumnya.has(key) ? 'open' : ''}>
+      <summary>
+        <span class="lap-ikon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${LAP_ICON[key]}</svg></span>
+        <span>${judul}</span>
+        <span class="lap-count">${count}</span>
+        <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </summary>
+      <div class="lap-isi">${isi}</div>
+    </details>`;
+
+  // Kalau ada tanda bahaya, pesan keselamatan selalu didahulukan
+  // terlepas dari saran umum yang diberikan model.
+  const adaBahaya = Boolean(diag.red_flags && diag.red_flags.length);
+  const langkahPertama = adaBahaya
+    ? 'Segera perhatikan daftar Tanda Bahaya di bawah dan konsultasikan ke tenaga kesehatan.'
+    : (fu.segera && fu.segera[0])
+      || (diag.recommendation && diag.recommendation[0])
+      || 'Konsultasikan hasil ini dengan tenaga kesehatan.';
+  const chipLangkah = adaBahaya
+    ? '<span class="chip bg-rose-500/15 text-rose-300 border border-rose-500/40 shrink-0">Prioritas utama</span>'
+    : '<span class="chip bg-card text-accent border border-accent-line shrink-0">Langkah pertama</span>';
+
+  const zonaPendek = { hijau: 'Hijau', kuning: 'Kuning', merah: 'Merah' }[s.zoneKey] || '—';
+
   box.innerHTML = `
-    <div class="flex flex-wrap items-center gap-2 mb-4">
+    <div class="flex flex-wrap items-center gap-2 mb-3">
       ${sevChip}${patChip}${zoneChip}${refChip}
       <span class="text-[12px] text-sub ml-auto">keyakinan ${diag.confidence}%</span>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-      <div class="lg:col-span-2 space-y-4">
-        <p class="text-[13px] text-ink leading-relaxed">${escapeHtml(diag.summary)}</p>
+    <!-- Inti hasil: dibaca tanpa perlu menggulir atau membuka seksi apa pun -->
+    <div class="rounded-xl border border-accent-line bg-accent-soft p-4">
+      <div class="flex items-center gap-2 mb-2">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--c-accent)" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+        <p class="text-[12px] font-bold uppercase tracking-widest text-accent">Inti Hasil</p>
+      </div>
+      <p class="text-[15px] font-semibold text-ink leading-relaxed">${escapeHtml(diag.summary)}</p>
+      <div class="grid grid-cols-3 gap-2 mt-3">
+        <div class="bg-elev2 border border-line rounded-lg px-2.5 py-2">
+          <p class="text-[12px] text-sub">PEF terbaik</p>
+          <p class="text-[15px] font-extrabold text-ink">${s.pefBest} <span class="text-[12px] font-semibold text-sub">L/min</span></p>
+        </div>
+        <div class="bg-elev2 border border-line rounded-lg px-2.5 py-2">
+          <p class="text-[12px] text-sub">Capaian</p>
+          <p class="text-[15px] font-extrabold text-ink">${s.pct}%</p>
+        </div>
+        <div class="bg-elev2 border border-line rounded-lg px-2.5 py-2">
+          <p class="text-[12px] text-sub">Zona</p>
+          <p class="text-[15px] font-extrabold text-ink">${zonaPendek}</p>
+        </div>
+      </div>
+      <div class="mt-3 pt-3 border-t border-accent-line flex flex-wrap items-start gap-2">
+        ${chipLangkah}
+        <p class="text-[13px] font-semibold text-ink2 leading-relaxed flex-1 min-w-[200px]">${escapeHtml(langkahPertama)}</p>
+      </div>
+    </div>
 
+    ${
+      diag.red_flags && diag.red_flags.length
+        ? `<div class="bg-rose-500/10 border border-rose-500/30 rounded-xl p-3 mt-3">
+             <div class="flex items-center gap-2 mb-2">
+               <svg class="text-rose-300" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>
+               <h4 class="text-[12px] font-bold uppercase tracking-widest text-rose-300">Tanda Bahaya — segera perhatikan</h4>
+             </div>
+             ${list(diag.red_flags, '!')}
+           </div>`
+        : ''
+    }
+
+    <div class="lap-toolbar mt-4">
+      <p class="text-[12px] font-bold uppercase tracking-widest text-sub">Rincian Laporan</p>
+      <div class="flex items-center gap-1">
+        <button class="lap-link" onclick="setSemuaLaporan(true)">Buka semua</button>
+        <span class="text-sub2 text-[12px]" aria-hidden="true">·</span>
+        <button class="lap-link" onclick="setSemuaLaporan(false)">Tutup semua</button>
+      </div>
+    </div>
+
+    ${detail('penjelasan', 'Penjelasan Hasil', `${1 + (diag.possible_conditions || []).length + (diag.findings || []).length} poin`, `
+      <div class="space-y-4">
         <div class="bg-elev border border-line rounded-xl p-3">
           <h4 class="text-[12px] font-bold uppercase tracking-widest text-sub mb-2">Interpretasi PEF</h4>
           <div class="flex items-center justify-between gap-2 text-[13px]">
@@ -951,11 +1163,31 @@ function renderDiagnosis(data) {
           </div>
           <p class="text-[12px] text-sub mt-2 leading-relaxed">${escapeHtml(interp.pattern_reason || '')}</p>
         </div>
-
         ${sec('Kemungkinan Kondisi', conditions)}
-
         ${sec('Temuan', list(diag.findings, '•'))}
+      </div>`)}
 
+    ${detail('rencana', 'Rencana Tindak Lanjut', `${jumlahLangkah} langkah`, `
+      <div class="space-y-3">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          ${fuCol('Tindak Lanjut Segera', fu.segera, 'text-rose-300')}
+          ${fuCol('Dalam 1-2 Minggu', fu.minggu_1_2, 'text-amber-300')}
+          ${fuCol('Jangka Panjang', fu.jangka_panjang, 'text-emerald-300')}
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div class="bg-elev border border-line rounded-xl p-3">
+            <h4 class="text-[12px] font-bold uppercase tracking-widest text-accent mb-2">Pemeriksaan Lanjutan</h4>
+            ${list(diag.recommended_tests, '＋')}
+          </div>
+          <div class="bg-elev border border-line rounded-xl p-3">
+            <h4 class="text-[12px] font-bold uppercase tracking-widest text-violet-300 mb-2">Edukasi Pasien</h4>
+            ${list(diag.patient_education, '·')}
+          </div>
+        </div>
+      </div>`)}
+
+    ${detail('kualitas', 'Kualitas Pengukuran', escapeHtml((diag.quality && diag.quality.technique) || '—'), `
+      <div class="space-y-3">
         <div class="bg-elev border border-line rounded-xl p-3">
           <div class="flex items-center justify-between gap-2 mb-2">
             <h4 class="text-[12px] font-bold uppercase tracking-widest text-sub">Kualitas Teknik</h4>
@@ -964,19 +1196,16 @@ function renderDiagnosis(data) {
             </span>
           </div>
           <p class="text-[12px] text-sub leading-relaxed">${escapeHtml((diag.quality && diag.quality.note) || '')}</p>
-          <div class="grid grid-cols-4 gap-2 mt-2.5">
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-2 mt-2.5">
             ${metric('Variabilitas', q.spreadPct != null ? q.spreadPct + '%' : '—')}
             ${metric('Selisih 2 terbaik', q.bestTwoGapPct != null ? q.bestTwoGapPct + '%' : '—')}
             ${metric('Tren', q.trend || '—')}
             ${metric('ATS/ERS', q.acceptable ? 'Memenuhi' : 'Belum')}
           </div>
         </div>
-      </div>
-
-      <div class="space-y-3">
         <div class="bg-elev border border-line rounded-xl p-3">
           <h4 class="text-[12px] font-bold uppercase tracking-widest text-sub mb-2">Ringkasan Angka</h4>
-          <dl class="space-y-1.5 text-[12px]">
+          <dl class="grid grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-1.5 text-[12px]">
             <div class="flex justify-between gap-2"><dt class="text-sub">PEF terbaik</dt><dd class="text-ink font-semibold">${s.pefBest} L/min</dd></div>
             <div class="flex justify-between gap-2"><dt class="text-sub">Prediksi</dt><dd class="text-ink font-semibold">${s.targetPef} L/min</dd></div>
             <div class="flex justify-between gap-2"><dt class="text-sub">Capaian</dt><dd class="text-ink font-semibold">${s.pct}%</dd></div>
@@ -984,30 +1213,22 @@ function renderDiagnosis(data) {
             <div class="flex justify-between gap-2"><dt class="text-sub">Jumlah tiupan</dt><dd class="text-ink font-semibold">${s.attemptCount}</dd></div>
           </dl>
         </div>
+      </div>`)}
 
-        ${
-          diag.red_flags && diag.red_flags.length
-            ? `<div class="bg-rose-500/10 border border-rose-500/30 rounded-xl p-3">
-                 <h4 class="text-[12px] font-bold uppercase tracking-widest text-rose-300 mb-2">Tanda Bahaya</h4>
-                 ${list(diag.red_flags, '!')}
-               </div>`
-            : ''
-        }
-
+    ${detail('teknis', 'Catatan Teknis & Batasan', 'AI · alat', `
+      <div class="space-y-3">
         <div class="bg-elev border border-line rounded-xl p-3">
           <h4 class="text-[12px] font-bold uppercase tracking-widest text-sub mb-2">Rujukan</h4>
           <p class="text-[12px] text-sub leading-relaxed">${escapeHtml((diag.referral && diag.referral.reason) || '—')}</p>
         </div>
-
         ${
           diag.mode === 'rule'
             ? `<div class="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3">
                  <p class="text-[12px] text-amber-300 font-semibold">Mode aturan (tanpa AI)</p>
-                 <p class="text-[12px] text-amber-400/80 mt-1 leading-relaxed">${escapeHtml(diag.note || 'API key AI belum dikonfigurasi.')}</p>
+                 <p class="text-[12px] text-sub mt-1 leading-relaxed">${escapeHtml(diag.note || 'API key AI belum dikonfigurasi.')}</p>
                </div>`
             : ''
         }
-
         <div class="bg-elev border border-line rounded-xl p-3">
           <h4 class="text-[12px] font-bold uppercase tracking-widest text-sub mb-2">Metadata</h4>
           <dl class="space-y-1 text-[12px]">
@@ -1016,32 +1237,23 @@ function renderDiagnosis(data) {
             <div class="flex justify-between gap-2"><dt class="text-sub">Latensi</dt><dd class="text-ink2 font-medium">${diag.latencyMs || 0} ms</dd></div>
           </dl>
         </div>
-      </div>
-    </div>
+        <div class="bg-elev border border-line rounded-xl p-3">
+          <h4 class="text-[12px] font-bold uppercase tracking-widest text-sub mb-1.5">Batasan Pemeriksaan</h4>
+          <p class="text-[12px] text-sub leading-relaxed">${escapeHtml(diag.limitations || '')}</p>
+        </div>
+        <p class="text-[12px] text-sub2 leading-relaxed">${escapeHtml(diag.disclaimer || '')}</p>
+      </div>`)}`;
 
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mt-4">
-      ${fuCol('Tindak Lanjut Segera', fu.segera, 'text-rose-300')}
-      ${fuCol('Dalam 1-2 Minggu', fu.minggu_1_2, 'text-amber-300')}
-      ${fuCol('Jangka Panjang', fu.jangka_panjang, 'text-emerald-300')}
-    </div>
+  state.openSections = bukaSebelumnya;
 
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
-      <div class="bg-elev border border-line rounded-xl p-3">
-        <h4 class="text-[12px] font-bold uppercase tracking-widest text-accent mb-2">Pemeriksaan Lanjutan</h4>
-        ${list(diag.recommended_tests, '＋')}
-      </div>
-      <div class="bg-elev border border-line rounded-xl p-3">
-        <h4 class="text-[12px] font-bold uppercase tracking-widest text-violet-300 mb-2">Edukasi Pasien</h4>
-        ${list(diag.patient_education, '·')}
-      </div>
-    </div>
-
-    <div class="mt-3 bg-elev border border-line rounded-xl p-3">
-      <h4 class="text-[12px] font-bold uppercase tracking-widest text-sub mb-1.5">Batasan Pemeriksaan</h4>
-      <p class="text-[12px] text-sub leading-relaxed">${escapeHtml(diag.limitations || '')}</p>
-    </div>
-
-    <p class="text-[12px] text-sub2 mt-4 border-t border-line pt-3 leading-relaxed">${escapeHtml(diag.disclaimer || '')}</p>`;
+  // Jaga state saat pembaca membuka/menutup lewat klik native <summary>.
+  box.querySelectorAll('details.lap').forEach((d) => {
+    d.addEventListener('toggle', () => {
+      if (!state.openSections) state.openSections = new Set();
+      if (d.open) state.openSections.add(d.dataset.sec);
+      else state.openSections.delete(d.dataset.sec);
+    });
+  });
 }
 
 /* ───────────────── Aksi ───────────────── */
@@ -1152,6 +1364,22 @@ function escapeHtml(str) {
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
+
+/* ───────────────── Cetak laporan ───────────────── */
+
+// Saat dicetak, semua rincian harus ikut tercetak meski sedang dilipat.
+window.addEventListener('beforeprint', () => {
+  document.querySelectorAll('#diagnosa-body details.lap').forEach((d) => {
+    d.dataset.sebelumCetak = d.open ? '1' : '0';
+    d.open = true;
+  });
+});
+window.addEventListener('afterprint', () => {
+  document.querySelectorAll('#diagnosa-body details.lap').forEach((d) => {
+    d.open = d.dataset.sebelumCetak === '1';
+    delete d.dataset.sebelumCetak;
+  });
+});
 
 /* ───────────────── Start ───────────────── */
 

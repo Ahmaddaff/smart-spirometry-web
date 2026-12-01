@@ -255,6 +255,29 @@ Setiap diagnosa menghasilkan satu objek JSON lengkap (disimpan di kolom
 | `recommended_tests` | Pemeriksaan penunjang yang disarankan |
 | `patient_education` | Penjelasan bahasa awam untuk pasien |
 | `red_flags` | Gejala bahaya yang memerlukan rujukan segera |
+
+### Penyajian di dashboard
+
+Laporan lengkap tetap tersimpan, tapi disajikan bertingkat supaya tidak
+mengharuskan pembaca menelusuri seluruh teks:
+
+1. **Inti Hasil** (selalu terlihat) — satu ringkasan, tiga angka kunci
+   (PEF / capaian / zona), dan satu langkah prioritas.
+2. **Tanda Bahaya** (selalu terlihat, bila ada) — tidak pernah disembunyikan
+   di dalam accordion. Bila ada tanda bahaya, "Langkah pertama" otomatis
+   diganti pesan keselamatan, apa pun saran yang diberikan model.
+3. **Rincian Laporan** — empat seksi dapat dibuka-tutup: *Penjelasan Hasil*,
+   *Rencana Tindak Lanjut*, *Kualitas Pengukuran*, *Catatan Teknis & Batasan*.
+   Status buka/tutup bertahan walaupun dashboard melakukan polling tiap 1,5 detik.
+   Tombol **Buka semua / Tutup semua** tersedia di kanan atas.
+
+Kartu PEF juga menampilkan kalimat awam yang berubah menurut zona
+("Artinya: …"), supaya angka tidak perlu diterjemahkan sendiri.
+
+Tombol **Cetak Laporan** memanggil `window.print()`. Sebelum mencetak, semua
+seksi dibuka otomatis dan palet dipaksa ke warna ramah printer; setelah selesai,
+status lipat dikembalikan seperti semula.
+
 | `referral` | `{needed, reason}` |
 | `limitations` | Apa yang tidak dapat disimpulkan dari PEF saja |
 | `confidence` | 0-100, keyakinan model |

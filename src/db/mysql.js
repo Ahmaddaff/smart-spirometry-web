@@ -110,6 +110,9 @@ async function init() {
   await ensureColumn('patients', 'weight_kg', 'weight_kg FLOAT NULL AFTER height_cm');
   await ensureColumn('test_logs', 'session_id', 'session_id INT NULL AFTER id');
   await ensureColumn('test_logs', 'attempt_no', 'attempt_no INT NOT NULL DEFAULT 1');
+  // Penanda kapan diagnosa mulai dikerjakan - dipakai mendeteksi proses
+  // yang mati di tengah jalan (umum pada serverless).
+  await ensureColumn('sessions', 'diagnosis_started_at', 'diagnosis_started_at TIMESTAMP NULL');
 
   return { driver: 'mysql' };
 }
@@ -322,20 +325,28 @@ async function getSessionState(id) {
 }
 
 async function claimDiagnosis(sessionId) {
+  // Boleh diklaim bila belum pernah jalan, gagal sebelumnya, atau status
+  // "pending" sudah menggantung lebih dari 60 detik (proses mati di tengah).
   const [res] = await pool.query(
-    `UPDATE sessions SET diagnosis_status = 'pending', diagnosis_error = NULL
-      WHERE id = ? AND diagnosis_status IN ('idle','error')`,
+    `UPDATE sessions
+        SET diagnosis_status = 'pending',
+            diagnosis_started_at = NOW(),
+            diagnosis_error = NULL
+      WHERE id = ?
+        AND ( diagnosis_status IN ('idle','error')
+              OR (diagnosis_status = 'pending'
+                  AND (diagnosis_started_at IS NULL
+                       OR diagnosis_started_at < NOW() - INTERVAL 60 SECOND)) )`,
     [sessionId]
   );
   return res.affectedRows > 0;
 }
 
 async function setDiagnosisStatus(sessionId, status, error) {
-  await pool.query('UPDATE sessions SET diagnosis_status = ?, diagnosis_error = ? WHERE id = ?', [
-    status,
-    error ? String(error).slice(0, 1000) : null,
-    sessionId,
-  ]);
+  await pool.query(
+    'UPDATE sessions SET diagnosis_status = ?, diagnosis_error = ?, diagnosis_started_at = NULL WHERE id = ?',
+    [status, error ? String(error).slice(0, 1000) : null, sessionId]
+  );
 }
 
 async function saveDiagnosis(sessionId, diagnosis) {
@@ -359,7 +370,7 @@ async function saveDiagnosis(sessionId, diagnosis) {
   );
 
   await pool.query(
-    `UPDATE sessions SET diagnosis_status = 'ready', diagnosis_error = NULL WHERE id = ?`,
+    `UPDATE sessions SET diagnosis_status = 'ready', diagnosis_error = NULL, diagnosis_started_at = NULL WHERE id = ?`,
     [sessionId]
   );
 }
@@ -378,7 +389,8 @@ async function resetSession(sessionId) {
   await pool.query(
     `UPDATE sessions
         SET pef_best = 0, pct_predicted = 0, zone = 'Menunggu',
-            attempt_count = 0, diagnosis_status = 'idle', diagnosis_error = NULL
+            attempt_count = 0, diagnosis_status = 'idle', diagnosis_error = NULL,
+            diagnosis_started_at = NULL
       WHERE id = ?`,
     [sessionId]
   );

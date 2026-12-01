@@ -287,9 +287,43 @@ diagnoses (id, session_id, patient_id, provider, model, severity, summary, paylo
 
 ---
 
+## Deploy ke Vercel
+
+Repo sudah terhubung ke Vercel, jadi setiap `git push` ke `main` otomatis deploy.
+**Tapi environment variable wajib diisi dulu** di
+*Project → Settings → Environment Variables*, lalu **Redeploy**.
+
+| Variable | Wajib | Nilai |
+|---|---|---|
+| `DB_DRIVER` | ya | `mysql` — jangan `memory`, karena serverless tidak menyimpan state antar request |
+| `DB_HOST` | ya | host Aiven, mis. `xxx.aivencloud.com` |
+| `DB_PORT` | ya | `11614` |
+| `DB_USER` | ya | `avnadmin` |
+| `DB_PASSWORD` | ya | password Aiven |
+| `DB_NAME` | ya | `defaultdb` |
+| `AI_PROVIDER` | ya | `glm-intl` |
+| `ZAI_API_KEY` | ya | API key dari <https://z.ai/manage-apikey/apikey-list> |
+| `AI_MODEL` | tidak | `glm-4.5-flash` (default) |
+| `ATTEMPTS_REQUIRED` | tidak | `3` |
+| `ALLOW_SIMULATE` | tidak | `false` untuk publik |
+
+Jangan pernah menaruh `.env` di repo — Vercel membaca dari Environment Variables.
+
+**Catatan arsitektur serverless:**
+- `server.js` mengekspor `app` tanpa `listen` saat `VERCEL=1`.
+- Inisialisasi database memakai middleware `ensureDb()` yang didaftarkan
+  **sebelum** route, karena di serverless tidak ada fase bootstrap.
+  (Versi sebelumnya mendaftarkannya setelah route sehingga muncul
+  `Cannot read properties of undefined (reading 'query')`.)
+- Socket.io sudah dihapus; dashboard memakai polling 1,5 detik.
+
+---
+
 ## Catatan Penting
 
 - **Bukan alat diagnosis medis.** Alat hanya mengukur PEF, tidak mengukur FEV1/FVC. Prompt AI dibatasi agar tidak menyimpulkan penyakit pasti dan tidak memberi resep.
 - `POST /api/data` **belum punya autentikasi**. Untuk produksi, tambahkan API key per device (mis. header `X-Device-Key`) agar data tidak bisa disuntik pihak lain.
 - Matikan `ALLOW_SIMULATE=false` saat deploy publik.
-- Untuk Vercel: `server.js` sudah mengekspor `app` (tanpa `listen`) saat `VERCEL=1`, dan `db.init()` dijalankan lazily. Socket.io sudah dihapus karena tidak kompatibel dengan serverless — dashboard memakai polling 1,5 detik.
+- Diagnosa berjalan di background, jadi pada serverless proses bisa terhenti
+  setelah respons dikirim. Untuk produksi jangka panjang, pertimbangkan
+  menjalankan diagnosa secara sinkron atau memakai worker/queue.

@@ -15,6 +15,22 @@ app.use(cors());
 app.use(express.json({ limit: '256kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
+/**
+ * Inisialisasi database bersifat lazy dan dijalankan SEKALI.
+ *
+ * Di Vercel (serverless) tidak ada fase bootstrap, jadi middleware ini harus
+ * terdaftar SEBELUM route apa pun - kalau tidak, route bisa dieksekusi
+ * sementara pool MySQL belum dibuat ("Cannot read properties of undefined").
+ */
+let dbReadyPromise = null;
+function ensureDb() {
+  if (!dbReadyPromise) dbReadyPromise = db.init();
+  return dbReadyPromise;
+}
+app.use((req, res, next) => {
+  ensureDb().then(() => next()).catch(next);
+});
+
 // ------------------------------------------------------------------
 // Utilitas
 // ------------------------------------------------------------------
@@ -161,11 +177,31 @@ app.get('/api/session/active', async (req, res) => {
   }
 });
 
+/**
+ * Apakah sesi ini masih butuh diagnosa?
+ * Status 'error' sengaja tidak diulang otomatis agar tidak menembak AI
+ * berulang kali; pengguna bisa memakai tombol "Analisa Ulang".
+ */
+function needsDiagnosis(state) {
+  if (!state || !state.session) return false;
+  if (state.attempts.length < config.session.attemptsRequired) return false;
+  const status = state.session.diagnosisStatus;
+  return status !== 'ready' && status !== 'error';
+}
+
 // Status lengkap satu sesi (dipolling dashboard)
 app.get('/api/session/:id/state', async (req, res) => {
   try {
-    const state = await db.getSessionState(req.params.id);
+    let state = await db.getSessionState(req.params.id);
     if (!state) return fail(res, 404, 'Sesi tidak ditemukan.');
+
+    // Di serverless, pekerjaan yang dijalankan setelah respons bisa terpotong.
+    // Karena itu diagnosa juga dipastikan berjalan di request polling ini.
+    if (needsDiagnosis(state)) {
+      await runDiagnosis(req.params.id);
+      state = (await db.getSessionState(req.params.id)) || state;
+    }
+
     res.json({ ...state, attemptsRequired: config.session.attemptsRequired });
   } catch (err) {
     fail(res, 500, err.message);
@@ -355,12 +391,22 @@ app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
+// Penanganan error terpusat: selalu balas JSON, jangan HTML stack trace
+app.use((err, req, res, next) => {
+  console.error('[ERROR]', req.method, req.originalUrl, '->', err.message);
+  if (res.headersSent) return next(err);
+  res.status(500).json({
+    error: err.message || 'Kesalahan pada server',
+    path: req.originalUrl,
+  });
+});
+
 // ------------------------------------------------------------------
 // Bootstrap
 // ------------------------------------------------------------------
 
 async function bootstrap() {
-  const info = await db.init();
+  const info = await ensureDb();
   console.log(`🗄️  Database driver : ${info.driver}`);
   console.log(
     `🤖 AI              : ${
@@ -391,12 +437,7 @@ async function bootstrap() {
 
 if (config.isVercel) {
   // Di Vercel, serverless function cukup mengekspor app.
-  // db.init() dipanggil lazily pada request pertama.
-  let ready = null;
-  app.use((req, res, next) => {
-    if (!ready) ready = db.init();
-    ready.then(() => next()).catch(next);
-  });
+  // Inisialisasi database sudah ditangani middleware ensureDb() di atas.
   module.exports = app;
 } else {
   bootstrap().catch((err) => {

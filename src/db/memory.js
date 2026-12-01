@@ -65,6 +65,7 @@ async function createSession({ patient, deviceId, targetPef }) {
     status: 'active',
     diagnosis_status: 'idle',
     diagnosis_error: null,
+    diagnosis_started_at: null,
     created_at: now,
     completed_at: null,
   };
@@ -219,12 +220,28 @@ async function getSessionState(id) {
 /**
  * Klaim hak menjalankan diagnosa supaya tidak dobel saat beberapa request
  * datang bersamaan. Return true hanya untuk satu pemanggil.
+ *
+ * Status "pending" yang menggantung lebih dari 60 detik dianggap proses mati
+ * (umum pada serverless) sehingga boleh diklaim ulang.
  */
 async function claimDiagnosis(sessionId) {
   const session = findSession(sessionId);
   if (!session) return false;
-  if (!['idle', 'error'].includes(session.diagnosis_status)) return false;
+
+  const stalePending =
+    session.diagnosis_status === 'pending' &&
+    (!session.diagnosis_started_at ||
+      Date.now() - new Date(session.diagnosis_started_at).getTime() > 60000);
+
+  const claimable =
+    session.diagnosis_status === 'idle' ||
+    session.diagnosis_status === 'error' ||
+    stalePending;
+
+  if (!claimable) return false;
+
   session.diagnosis_status = 'pending';
+  session.diagnosis_started_at = new Date();
   session.diagnosis_error = null;
   return true;
 }
@@ -234,6 +251,7 @@ async function setDiagnosisStatus(sessionId, status, error) {
   if (!session) return;
   session.diagnosis_status = status;
   session.diagnosis_error = error || null;
+  session.diagnosis_started_at = null;
 }
 
 async function saveDiagnosis(sessionId, diagnosis) {
@@ -252,6 +270,7 @@ async function saveDiagnosis(sessionId, diagnosis) {
 
   session.diagnosis_status = 'ready';
   session.diagnosis_error = null;
+  session.diagnosis_started_at = null;
 }
 
 async function completeSession(sessionId) {
@@ -273,6 +292,7 @@ async function resetSession(sessionId) {
   session.attempt_count = 0;
   session.diagnosis_status = 'idle';
   session.diagnosis_error = null;
+  session.diagnosis_started_at = null;
   return clone(session);
 }
 

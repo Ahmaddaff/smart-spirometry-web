@@ -144,7 +144,7 @@ async function chatCompletion({ messages, timeoutMs }) {
     temperature: 0.2,
     // Model Flash GLM adalah "thinking model": sebagian token dipakai untuk
     // reasoning sebelum menjawab, jadi batas ini dibuat lega.
-    max_tokens: 3500,
+    max_tokens: 2200,
     stream: false,
   };
 

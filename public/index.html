@@ -197,9 +197,11 @@
     place-items: center;
     padding: 24px;
     background:
-      radial-gradient(circle at 18% 20%, rgba(37,194,180,.18), transparent 38%),
-      radial-gradient(circle at 82% 78%, rgba(14,124,134,.16), transparent 42%),
-      linear-gradient(145deg, #F4FBFA 0%, #FFFFFF 48%, #EAF6F5 100%);
+      radial-gradient(circle at 18% 20%, var(--c-accent-soft), transparent 42%),
+      radial-gradient(circle at 82% 78%, var(--c-accent-soft), transparent 44%),
+      color-mix(in srgb, var(--c-app) 84%, transparent);
+    backdrop-filter: blur(18px) saturate(125%);
+    -webkit-backdrop-filter: blur(18px) saturate(125%);
     opacity: 1;
     visibility: visible;
     transition: opacity .55s ease, visibility .55s ease;
@@ -213,9 +215,9 @@
     width: min(100%, 420px);
     padding: 34px 28px 30px;
     border-radius: 28px;
-    background: rgba(255,255,255,.86);
-    border: 1px solid rgba(14,124,134,.14);
-    box-shadow: 0 28px 70px rgba(14,49,58,.14);
+    background: color-mix(in srgb, var(--c-card) 72%, transparent);
+    border: 1px solid var(--c-line);
+    box-shadow: var(--c-shadow);
     text-align: center;
     backdrop-filter: blur(10px);
   }
@@ -231,17 +233,17 @@
     position: absolute;
     inset: 0;
     border-radius: 50%;
-    border: 2px solid rgba(14,124,134,.13);
-    border-top-color: #0E7C86;
-    border-right-color: #25C2B4;
-    border-bottom-color: rgba(37,194,180,.35);
+    border: 2px solid var(--c-accent-soft);
+    border-top-color: var(--c-accent);
+    border-right-color: var(--c-accent2);
+    border-bottom-color: var(--c-accent-line);
     animation: loaderSpin 1.8s linear infinite;
   }
   .loader-halo {
     position: absolute;
     inset: 20px;
     border-radius: 50%;
-    border: 1px solid rgba(14,124,134,.28);
+    border: 1px solid var(--c-accent-line);
     animation: loaderPulse 2.4s ease-out infinite;
   }
   .loader-logo {
@@ -256,12 +258,12 @@
     font-size: 15px;
     font-weight: 800;
     letter-spacing: .06em;
-    color: #14313A;
+    color: var(--c-ink);
   }
   .loader-sub {
     margin-top: 5px;
     font-size: 12px;
-    color: #5A7184;
+    color: var(--c-sub);
   }
   .loader-bar {
     width: 190px;
@@ -269,14 +271,14 @@
     margin: 18px auto 0;
     border-radius: 9999px;
     overflow: hidden;
-    background: rgba(14,124,134,.12);
+    background: var(--c-accent-soft);
   }
   .loader-bar span {
     display: block;
     height: 100%;
     width: 42%;
     border-radius: inherit;
-    background: linear-gradient(90deg, #0E7C86, #25C2B4);
+    background: linear-gradient(90deg, var(--c-accent), var(--c-accent2));
     animation: loaderSlide 1.6s ease-in-out infinite;
   }
   @keyframes loaderSpin { to { transform: rotate(360deg); } }
@@ -292,6 +294,10 @@
   @keyframes loaderSlide {
     0%   { transform: translateX(-110%); }
     100% { transform: translateX(340%); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .loader-ring, .loader-logo, .loader-halo, .loader-bar span { animation: none; }
+    .loader-bar span { width: 100%; opacity: .7; }
   }
 
   /* ── Scrollbar ────────────────────────────────────────────── */
@@ -453,6 +459,17 @@
     * { animation-duration: .01ms !important; transition-duration: .01ms !important; }
   }
 </style>
+<script>
+  // Terapkan tema sebelum body dirender agar loading screen tidak berkedip terang.
+  (function () {
+    var tema = null;
+    try { tema = localStorage.getItem('spirometry-tema'); } catch (e) {}
+    if (tema !== 'light' && tema !== 'dark') {
+      tema = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+    }
+    document.documentElement.classList.toggle('light', tema === 'light');
+  })();
+</script>
 </head>
 <body class="bg-app text-ink min-h-screen selection:bg-accent selection:text-accent-ink">
 
@@ -682,19 +699,16 @@
     <div id="diagnosa-body" role="region" aria-live="polite" aria-label="Hasil diagnosa otomatis" aria-busy="false"></div>
   </section>
 
-  <footer class="no-print text-center text-[12px] text-sub2 py-3">
-    <div class="flex flex-col items-center gap-1.5">
-      <div class="flex items-center justify-center gap-2.5">
-        <span class="bg-white/90 rounded-lg px-2 py-1 shadow-sm border border-line/60">
-          <img src="/breathesync-logo.png" alt="BreatheSync" class="h-6 w-auto object-contain">
-        </span>
-        <span class="w-px h-5 bg-line hidden sm:block"></span>
-        <span class="font-semibold text-ink2">Smart Spirometry v2</span>
-      </div>
+  <footer class="no-print text-center text-[12px] text-sub2 py-5">
+    <div class="flex flex-col items-center gap-2">
+      <img src="/breathesync-logo.png" alt="BreatheSync" class="w-44 max-w-[70vw] h-auto object-contain">
       <p class="leading-relaxed">
-        BreatheSync · Universitas Amikom Purwokerto · Sistem ini bukan pengganti diagnosis medis
+        Sistem ini bukan pengganti diagnosis medis
       </p>
-      <p class="leading-relaxed text-[11px] opacity-90">
+      <p class="leading-relaxed font-medium text-ink2">
+        BreatheSync · Universitas Amikom Purwokerto
+      </p>
+      <p class="leading-relaxed text-[11px] opacity-90 break-words">
         +62895421169504 · breathesync@gmail.com · profilesmartspirometry.vercel.app
       </p>
     </div>

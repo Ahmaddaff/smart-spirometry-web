@@ -132,29 +132,68 @@ Kirim setiap 5–10 detik. Ambang default 20 detik bisa diubah lewat
 `DEVICE_ONLINE_WINDOW_MS` (minimum 5000 ms). Cek status dengan
 `GET /api/device/status?device_id=SPIRO-01`.
 
-### Unduh hasil diagnosa sebagai PDF
+Untuk ESP8266, tambahkan kode berikut ke sketch yang sudah ada (di dekat `serverUrl`):
 
-Tombol **Unduh PDF** muncul di kartu Diagnosa AI setelah analisa selesai. Tombol ini
-membuka dialog cetak browser dengan kop laporan khusus; pilih **Save as PDF** untuk
-mendapatkan berkas PDF. Semua accordion rincian otomatis terbuka saat dicetak.
+```cpp
+const char* heartbeatUrl =
+  "https://smart-spirometry-web.vercel.app/api/device/heartbeat";
+const unsigned long HEARTBEAT_INTERVAL = 7000;
+unsigned long lastHeartbeat = 0;
 
-Identitas resmi kop laporan disiapkan di objek `IDENTITAS_LAPORAN` dalam
-`public/index.html` (dekat awal bagian `<script>`):
+void sendHeartbeat() {
+  if (WiFi.status() != WL_CONNECTED) return;
 
-```js
-const IDENTITAS_LAPORAN = {
-  institusi: '', // nama institusi / pemilik website
-  unit: '',      // fakultas, prodi, lab, atau unit layanan
-  alamat: '',
-  telepon: '',
-  email: '',
-  website: '',
-  logo: '/logo-spirometry.png',
-};
+  WiFiClientSecure client;
+  client.setInsecure();
+
+  HTTPClient http;
+  if (!http.begin(client, heartbeatUrl)) return;
+  http.addHeader("Content-Type", "application/json");
+  http.POST("{\"device_id\":\"SPIRO-01\"}");
+  http.end();
+}
 ```
 
-Isi field tersebut setelah template kop resmi tersedia. Field yang dikosongkan tidak
-akan ditampilkan; nama default `Smart Spirometry` dipakai bila `institusi` masih kosong.
+Di akhir `setup()`, setelah WiFi tersambung:
+
+```cpp
+sendHeartbeat();
+lastHeartbeat = millis();
+```
+
+Di dalam `loop()`:
+
+```cpp
+if (millis() - lastHeartbeat >= HEARTBEAT_INTERVAL) {
+  lastHeartbeat = millis();
+  sendHeartbeat();
+}
+```
+
+Kode LED zona pada alat tidak perlu diubah; heartbeat hanya memberi tahu website
+bahwa perangkat sedang menyala.
+
+### Unduh hasil diagnosa sebagai PDF
+
+Tombol **Unduh PDF** selalu terlihat di header kartu Diagnosa AI, tetapi dalam keadaan
+`disabled` sampai analisa selesai. Tombol ini membuka dialog cetak browser dengan kop
+laporan khusus; pilih **Save as PDF** untuk mendapatkan berkas PDF. Semua accordion
+rincian otomatis terbuka saat dicetak.
+
+Kop laporan memakai identitas BreatheSync berikut:
+
+| Field | Nilai |
+|---|---|
+| Tim / institusi | BreatheSync |
+| Produk | Smart Spirometry |
+| Telepon | +62895421169504 |
+| Email | breathesync@gmail.com |
+| Website | profilesmartspirometry.vercel.app |
+| Afiliasi | Universitas Amikom Purwokerto |
+| Logo | `breathesync-logo.png` + `logo-spirometry.png` |
+
+Nilai tersebut tersimpan di objek `IDENTITAS_LAPORAN` dalam `public/index.html`.
+Footer website menampilkan logo BreatheSync, nama produk, afiliasi, dan disclaimer medis.
 
 ### Uji tanpa alat fisik
 

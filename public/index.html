@@ -188,6 +188,112 @@
   }
   @keyframes shimmer { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
 
+  /* ── Loading screen BreatheSync ───────────────────────────── */
+  #loading-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background:
+      radial-gradient(circle at 18% 20%, rgba(37,194,180,.18), transparent 38%),
+      radial-gradient(circle at 82% 78%, rgba(14,124,134,.16), transparent 42%),
+      linear-gradient(145deg, #F4FBFA 0%, #FFFFFF 48%, #EAF6F5 100%);
+    opacity: 1;
+    visibility: visible;
+    transition: opacity .55s ease, visibility .55s ease;
+  }
+  #loading-screen.selesai {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .loader-card {
+    width: min(100%, 420px);
+    padding: 34px 28px 30px;
+    border-radius: 28px;
+    background: rgba(255,255,255,.86);
+    border: 1px solid rgba(14,124,134,.14);
+    box-shadow: 0 28px 70px rgba(14,49,58,.14);
+    text-align: center;
+    backdrop-filter: blur(10px);
+  }
+  .loader-stage {
+    position: relative;
+    width: 178px;
+    height: 178px;
+    margin: 0 auto 18px;
+    display: grid;
+    place-items: center;
+  }
+  .loader-ring {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 2px solid rgba(14,124,134,.13);
+    border-top-color: #0E7C86;
+    border-right-color: #25C2B4;
+    border-bottom-color: rgba(37,194,180,.35);
+    animation: loaderSpin 1.8s linear infinite;
+  }
+  .loader-halo {
+    position: absolute;
+    inset: 20px;
+    border-radius: 50%;
+    border: 1px solid rgba(14,124,134,.28);
+    animation: loaderPulse 2.4s ease-out infinite;
+  }
+  .loader-logo {
+    position: relative;
+    width: 132px;
+    height: auto;
+    filter: drop-shadow(0 10px 18px rgba(14,124,134,.20));
+    animation: logoBreathe 2.6s ease-in-out infinite;
+  }
+  .loader-title {
+    margin-top: 4px;
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: .06em;
+    color: #14313A;
+  }
+  .loader-sub {
+    margin-top: 5px;
+    font-size: 12px;
+    color: #5A7184;
+  }
+  .loader-bar {
+    width: 190px;
+    height: 4px;
+    margin: 18px auto 0;
+    border-radius: 9999px;
+    overflow: hidden;
+    background: rgba(14,124,134,.12);
+  }
+  .loader-bar span {
+    display: block;
+    height: 100%;
+    width: 42%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, #0E7C86, #25C2B4);
+    animation: loaderSlide 1.6s ease-in-out infinite;
+  }
+  @keyframes loaderSpin { to { transform: rotate(360deg); } }
+  @keyframes logoBreathe {
+    0%, 100% { transform: translateY(2px) scale(.98); opacity: .92; }
+    50%      { transform: translateY(-4px) scale(1.04); opacity: 1; }
+  }
+  @keyframes loaderPulse {
+    0%   { transform: scale(.86); opacity: .75; }
+    70%  { transform: scale(1.16); opacity: 0; }
+    100% { transform: scale(1.16); opacity: 0; }
+  }
+  @keyframes loaderSlide {
+    0%   { transform: translateX(-110%); }
+    100% { transform: translateX(340%); }
+  }
+
   /* ── Scrollbar ────────────────────────────────────────────── */
   ::-webkit-scrollbar { width: 9px; height: 9px; }
   ::-webkit-scrollbar-track { background: var(--c-app); }
@@ -315,10 +421,13 @@
     }
     .kop-grid { display: flex !important; align-items: flex-start; justify-content: space-between; gap: 16px; }
     .kop-brand { display: flex !important; align-items: flex-start; gap: 10px; }
-    .kop-logo { width: 48px !important; height: 48px !important; object-fit: contain; }
+    .kop-logos { display: flex !important; align-items: center; gap: 6px; flex: none; }
+    .kop-logo { width: 46px !important; height: 46px !important; object-fit: contain; }
+    .kop-logo-sm { width: 38px !important; height: 38px !important; object-fit: contain; }
     .kop-institusi { font-size: 15px !important; font-weight: 800 !important; color: #14313A !important; }
     .kop-unit { font-size: 11px !important; font-weight: 600 !important; color: #475569 !important; }
-    .kop-kontak { font-size: 10px !important; color: #475569 !important; line-height: 1.5 !important; }
+    .kop-kontak { font-size: 10px !important; color: #475569 !important; line-height: 1.55 !important; }
+    .kop-kontak span { display: block !important; }
     .kop-judul { text-align: right; }
     .kop-judul h2 { font-size: 16px !important; font-weight: 800 !important; color: #0E7C86 !important; letter-spacing: .02em; }
     .kop-judul p { font-size: 11px !important; color: #475569 !important; margin-top: 3px !important; }
@@ -346,6 +455,20 @@
 </style>
 </head>
 <body class="bg-app text-ink min-h-screen selection:bg-accent selection:text-accent-ink">
+
+<!-- ══════════════ LOADING SCREEN ══════════════ -->
+<div id="loading-screen" role="status" aria-live="polite" aria-label="Menyiapkan BreatheSync">
+  <div class="loader-card">
+    <div class="loader-stage">
+      <div class="loader-ring" aria-hidden="true"></div>
+      <div class="loader-halo" aria-hidden="true"></div>
+      <img src="/breathesync-logo.png" alt="BreatheSync" class="loader-logo">
+    </div>
+    <div class="loader-title">BREATHESYNC</div>
+    <div class="loader-sub">Menyiapkan dashboard spirometri…</div>
+    <div class="loader-bar" aria-hidden="true"><span></span></div>
+  </div>
+</div>
 
 <!-- ══════════════ MODAL PASIEN ══════════════ -->
 <div id="modal-pasien" class="modal-mask fixed inset-0 z-50 items-center justify-center bg-[var(--c-overlay)] backdrop-blur-sm p-4">
@@ -421,7 +544,6 @@
     </div>
 
     <div class="flex flex-wrap items-center gap-2">
-      <span id="pill-ai" class="chip bg-elev2 text-sub border border-line">AI: memuat…</span>
       <span id="pill-device" class="chip device-off" aria-label="Status perangkat: OFF"><span class="device-dot"></span>Device: OFF</span>
       <button onclick="bukaModal()" class="px-3 py-2 text-[12px] font-semibold rounded-xl bg-accent-soft text-accent border border-accent-line hover:brightness-110 transition">+ Pasien Baru</button>
       <button onclick="resetSesi()" class="px-3 py-2 text-[12px] font-semibold rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/30 hover:bg-rose-500/20 transition">Reset Data</button>
@@ -546,7 +668,9 @@
         <button id="btn-ulang-diagnosa" onclick="ulangDiagnosa()" class="hidden px-3 py-1.5 text-[12px] font-semibold rounded-lg bg-elev2 hover:bg-elev text-ink2 border border-line transition">
           Analisa Ulang
         </button>
-        <button id="btn-pdf" onclick="unduhPdf()" class="hidden no-print px-3 py-1.5 text-[12px] font-bold rounded-lg bg-accent hover:brightness-110 text-accent-ink border border-accent transition shadow-sm">
+        <button id="btn-pdf" onclick="unduhPdf()" disabled
+                title="Hasil diagnosa belum tersedia"
+                class="no-print px-3 py-1.5 text-[12px] font-bold rounded-lg bg-elev2 text-sub border border-line opacity-50 cursor-not-allowed transition">
           Unduh PDF
         </button>
         <button id="btn-cetak" onclick="window.print()" class="hidden no-print px-3 py-1.5 text-[12px] font-semibold rounded-lg bg-accent-soft hover:brightness-110 text-accent border border-accent-line transition">
@@ -558,8 +682,22 @@
     <div id="diagnosa-body" role="region" aria-live="polite" aria-label="Hasil diagnosa otomatis" aria-busy="false"></div>
   </section>
 
-  <footer class="no-print text-center text-[12px] text-sub2 py-2">
-    Smart Spirometry v2 · Sistem ini bukan pengganti diagnosis medis
+  <footer class="no-print text-center text-[12px] text-sub2 py-3">
+    <div class="flex flex-col items-center gap-1.5">
+      <div class="flex items-center justify-center gap-2.5">
+        <span class="bg-white/90 rounded-lg px-2 py-1 shadow-sm border border-line/60">
+          <img src="/breathesync-logo.png" alt="BreatheSync" class="h-6 w-auto object-contain">
+        </span>
+        <span class="w-px h-5 bg-line hidden sm:block"></span>
+        <span class="font-semibold text-ink2">Smart Spirometry v2</span>
+      </div>
+      <p class="leading-relaxed">
+        BreatheSync · Universitas Amikom Purwokerto · Sistem ini bukan pengganti diagnosis medis
+      </p>
+      <p class="leading-relaxed text-[11px] opacity-90">
+        +62895421169504 · breathesync@gmail.com · profilesmartspirometry.vercel.app
+      </p>
+    </div>
   </footer>
 </div>
 
@@ -571,7 +709,6 @@ const state = {
   sessionId: null,
   data: null,
   required: REQUIRED_DEFAULT,
-  ai: null,
   allowSimulate: false,
   timer: null,
   deviceTimer: null,
@@ -582,16 +719,16 @@ const state = {
 const el = (id) => document.getElementById(id);
 
 /* ───────────────── Kop laporan PDF ─────────────────
-   Isi identitas resmi setelah template kop Anda tersedia.
-   Kosongkan field bila belum ada; sistem memakai nama default. */
+   Identitas resmi BreatheSync, mengikuti template kop laporan. */
 const IDENTITAS_LAPORAN = {
-  institusi: '',
-  unit: '',
-  alamat: '',
-  telepon: '',
-  email: '',
-  website: '',
-  logo: '/logo-spirometry.png',
+  institusi: 'BreatheSync',
+  unit: 'Smart Spirometry',
+  alamat: 'Universitas Amikom Purwokerto',
+  telepon: '+62895421169504',
+  email: 'breathesync@gmail.com',
+  website: 'profilesmartspirometry.vercel.app',
+  logo: '/breathesync-logo.png',
+  logo2: '/logo-spirometry.png',
 };
 
 /* ───────────────── Tema (gelap / terang) ───────────────── */
@@ -663,22 +800,12 @@ async function api(url, options) {
 async function boot() {
   try {
     const health = await api('/api/health');
-    state.ai = health.ai;
     state.required = health.session.attemptsRequired || REQUIRED_DEFAULT;
     state.allowSimulate = Boolean(health.allowSimulate);
 
-    const pill = el('pill-ai');
-    if (health.ai.enabled) {
-      pill.textContent = `AI: ${health.ai.model}`;
-      pill.className = 'chip bg-violet-500/15 text-violet-300 border border-violet-500/40';
-    } else {
-      pill.textContent = 'AI: mode aturan';
-      pill.className = 'chip bg-amber-500/15 text-amber-300 border border-amber-500/40';
-    }
     if (state.allowSimulate) el('btn-simulasi').classList.remove('hidden');
   } catch (err) {
     console.error(err);
-    el('pill-ai').textContent = 'AI: offline';
   }
 
   renderDots(0);
@@ -692,6 +819,15 @@ async function boot() {
   } catch {
     bukaModal();
   }
+
+  // Animasi tetap terlihat cukup lama untuk memberi kesan transisi yang halus.
+  await new Promise((resolve) => setTimeout(resolve, 650));
+  sembunyikanLoading();
+}
+
+function sembunyikanLoading() {
+  const layer = el('loading-screen');
+  if (layer) layer.classList.add('selesai');
 }
 
 function adoptSession(payload) {
@@ -845,9 +981,9 @@ function renderDots(count) {
   if (count >= required) {
     hint.innerHTML = '<span class="text-emerald-400 font-semibold">✓ Pengukuran lengkap.</span> Analisa otomatis tersedia di bagian Diagnosa AI.';
   } else if (count === 0) {
-    hint.textContent = 'Tiup ke alat 3 kali, atau gunakan tombol simulasi di bawah untuk mencoba.';
+    hint.textContent = 'Tiup ke alat 3 kali, atau gunakan tombol simulasi di bawah untuk mencoba. Hasil diagnosa AI akan muncul di bawah.';
   } else {
-    hint.innerHTML = `Sudah <span class="font-bold text-accent">${count} tiupan</span>. Sisa ${required - count} lagi untuk menghasilkan analisa.`;
+    hint.innerHTML = `Sudah <span class="font-bold text-accent">${count} tiupan</span>. Sisa ${required - count} lagi untuk menghasilkan analisa, hasilnya tampil di bagian Diagnosa AI di bawah.`;
   }
 }
 
@@ -1055,14 +1191,14 @@ function renderKopLaporan(data) {
   const ident = IDENTITAS_LAPORAN;
   const aman = (v) => escapeHtml(v == null || v === '' ? '' : String(v));
   const kontak = [
-    ident.alamat,
     ident.telepon ? `Telp. ${ident.telepon}` : '',
     ident.email,
     ident.website,
+    ident.alamat,
   ]
     .filter(Boolean)
-    .map(aman)
-    .join(' · ');
+    .map((v) => `<span>${aman(v)}</span>`)
+    .join('');
 
   const statusPerangkat =
     data.device && data.device.online ? 'ON' : data.device ? 'OFF' : '—';
@@ -1077,10 +1213,13 @@ function renderKopLaporan(data) {
   box.innerHTML = `
     <div class="kop-grid">
       <div class="kop-brand">
-        <img src="${aman(ident.logo || '/logo-spirometry.png')}" alt="" class="kop-logo">
+        <div class="kop-logos">
+          <img src="${aman(ident.logo || '/breathesync-logo.png')}" alt="" class="kop-logo">
+          ${ident.logo2 ? `<img src="${aman(ident.logo2)}" alt="" class="kop-logo-sm">` : ''}
+        </div>
         <div>
-          <div class="kop-institusi">${aman(ident.institusi || 'Smart Spirometry')}</div>
-          <div class="kop-unit">${aman(ident.unit || 'Laporan Pemeriksaan Fungsi Paru')}</div>
+          <div class="kop-institusi">${aman(ident.institusi || 'BreatheSync')}</div>
+          <div class="kop-unit">${aman(ident.unit || 'Smart Spirometry')}</div>
           <div class="kop-kontak">${kontak}</div>
         </div>
       </div>
@@ -1107,7 +1246,7 @@ function renderDiagnosis(data) {
   // Screen reader diberi tahu saat AI masih bekerja / selesai
   box.setAttribute('aria-busy', s.diagnosisStatus === 'pending' ? 'true' : 'false');
   el('btn-cetak').classList.add('hidden');
-  el('btn-pdf').classList.add('hidden');
+  setTombolPdf(false);
 
   if (s.diagnosisStatus === 'pending') {
     box.innerHTML = `
@@ -1155,7 +1294,7 @@ function renderDiagnosis(data) {
   else bukaSebelumnya.add('penjelasan'); // pertama kali: seksi penjelasan terbuka
 
   el('btn-cetak').classList.remove('hidden');
-  el('btn-pdf').classList.remove('hidden');
+  setTombolPdf(true);
   renderKopLaporan(data);
 
   const q = diag.qualityMetrics || {};
@@ -1496,6 +1635,25 @@ async function simulasiTiupan() {
 
 let judulSebelumPdf = null;
 let timerSebelumPdf = null;
+
+/** Tombol tetap terlihat, tetapi hanya aktif setelah diagnosa tersedia. */
+function setTombolPdf(aktif) {
+  const btn = el('btn-pdf');
+  if (!btn) return;
+  btn.disabled = !aktif;
+  btn.title = aktif
+    ? 'Unduh laporan diagnosa sebagai PDF'
+    : 'Hasil diagnosa belum tersedia';
+  btn.classList.toggle('opacity-50', !aktif);
+  btn.classList.toggle('cursor-not-allowed', !aktif);
+  btn.classList.toggle('bg-elev2', !aktif);
+  btn.classList.toggle('text-sub', !aktif);
+  btn.classList.toggle('border-line', !aktif);
+  btn.classList.toggle('bg-accent', aktif);
+  btn.classList.toggle('text-accent-ink', aktif);
+  btn.classList.toggle('border-accent', aktif);
+  btn.classList.toggle('shadow-sm', aktif);
+}
 
 /** Buka dialog cetak dengan kop laporan. Pilih "Save as PDF" untuk mengunduh. */
 function unduhPdf() {

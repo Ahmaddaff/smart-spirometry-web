@@ -223,39 +223,59 @@ Kalau berhasil, isi `.env` dengan `AI_PROVIDER=glm` + `GLM_API_KEY=...`.
 
 ---
 
-### Alternatif & CADANGAN OTOMATIS (fallback)
+### Rencana final: GLM utama → MiniMax cadangan 1 → Gemini cadangan 2
 
-Sejak 1 Desember 2026, **keempat model yang sering ditanyakan tidak punya free tier permanen di API resminya**. Variant `:free` di OpenRouter juga sudah tidak ada di katalog (diverifikasi langsung dari `GET https://openrouter.ai/api/v1/models`).
+Sejak 1 Desember 2026, API resmi MiniMax/HY/Kimi/DeepSeek **tidak punya free tier permanen**. Variant `:free` di OpenRouter juga sudah dihapus (diverifikasi dari katalog live). Dua jalur gratis yang masih layak:
 
-| Model | API resmi | Jalur gratis yang masih ada | Batas | Cocok sbg cadangan? |
-|---|---|---|---|---|
-| **MiniMax M3.1 Flash** | Berbayar, $0.15 input / $0.60 output per 1M token | **Tokenator** → `free-minimax-m3.1-flash` | **4 jt token + 50 request/hari**, reset 00:00 UTC | ✅ **Paling direkomendasikan** — gratis, cepat, kualitas bagus |
-| **Tencent Hy4 flash** | Berbayar, ¥0.5 / ¥2 per 1M; user baru dapat **1 jt token trial** | TokenHub (trial), UnoRouter (komunitas) | 300 RPM / 10 jt TPM (trial habis → berbayar) | ⚠️ Bagus, tapi kuota gratisnya sekali pakai |
-| **Kimi K3.1 Pro** | Berbayar, **top up min. $1** | NVIDIA NIM / chat web | Tier0: **3 RPM**, 500K TPM, 1,5 jt TPD | ❌ Mudah kena limit |
-| **DeepSeek V4.1 Flash** | Berbayar sejak token pertama | OpenRouter `:free` sudah dihapus | Tidak ada RPM/TPM, tapi butuh saldo | ❌ Tidak gratis |
-| **Google Gemini Flash** | **Free tier permanen** (model Flash saja) | AI Studio, tanpa kartu kredit | Limit dinamis per project, lihat AI Studio | ✅ Cadangan resmi paling aman |
+| Cadangan | Jalur gratis | Detail | Keputusan |
+|---|---|---|---|
+| **MiniMax M3.1 Flash** | **NVIDIA NIM** → `minimaxai/minimax-m3.1-flash` | Halaman model berlabel **“Free Endpoint”**; key gratis di <https://build.nvidia.com>, tanpa kartu. Base URL `https://integrate.api.nvidia.com/v1`. | ✅ **Cadangan 1 (default)** |
+| MiniMax M3.1 Flash | Tokenator → `free-minimax-m3.1-flash` | 4 jt token + 50 request/hari, reset 00:00 UTC. Gateway pihak ketiga. | ⚠️ Alternatif |
+| Google Gemini Flash | AI Studio free tier | Tanpa kartu; limit dinamis per project. | ✅ **Cadangan 2 (default)** |
 
-**Rekomendasi:** `glm-4.5-flash` (Z.AI, gratis) sebagai utama → **MiniMax M3.1 Flash via Tokenator** sebagai cadangan pertama → **Gemini** sebagai cadangan kedua → mode aturan. Total tetap **$0** selama kuota gratis belum habis.
+Hy4 flash hanya dapat 1 jt token trial (sekali pakai). Kimi butuh top up min. $1 dan Tier0 cuma 3 RPM. DeepSeek berbayar sejak token pertama.
 
-Cara pasang:
+Konfigurasi yang dipakai:
 
 ```env
 AI_PROVIDER=glm-intl
 ZAI_API_KEY=xxxxxxxxxxxxxxxx.yyyyyyyyyyyyyyyy
 
-# Daftar gratis di https://tokenator.top lalu buat API key
-TOKENATOR_API_KEY=sk-xxxx
+# Cadangan 1: MiniMax M3.1 Flash gratis via NVIDIA NIM
+NVIDIA_API_KEY=nvapi-xxxx
 
-# Opsional, cadangan kedua: https://aistudio.google.com/apikey
-GEMINI_API_KEY=xxxx
+# Cadangan 2: Gemini free tier
+GEMINI_API_KEY=AIzaXXXX
 
-AI_FALLBACKS=minimax-tokenator,gemini
+AI_FALLBACKS=minimax-nim,gemini
 AI_FALLBACK_TIMEOUT_MS=30000
 ```
 
-Urutan fallback bisa diubah, misalnya `AI_FALLBACKS=gemini,minimax-tokenator`. Provider tanpa API key otomatis dilewati. Bila semua gagal, sistem jatuh ke `mode: rule` dengan catatan error di laporan.
+#### Cara dapat API key NVIDIA (cadangan 1)
 
-> **Catatan privasi:** Tokenator adalah gateway pihak ketiga. Data pasien yang dikirim lewat jalur ini melewati server mereka. Untuk data klinis sungguhan, pakai `AI_FALLBACKS=gemini` saja atau provider resmi berbayar.
+| Langkah | Yang dilakukan |
+|---|---|
+| 1 | Buka <https://build.nvidia.com> |
+| 2 | Klik **Sign In** / **Create Account** → daftar pakai akun NVIDIA yang ada, atau buat akun baru |
+| 3 | Setelah masuk, buka halaman model <https://build.nvidia.com/minimaxai/minimax-m3.1-flash> — terlihat tulisan **“Start building with a free API endpoint”** |
+| 4 | Klik **Get API Key** / **Generate API Key** (juga tersedia di **Settings → API Keys**) |
+| 5 | Copy key-nya, biasanya diawali `nvapi-`. Key hanya ditampilkan sekali |
+| 6 | Tempel ke `NVIDIA_API_KEY` di `.env` dan di Environment Variables Vercel |
+
+Model ID yang dipakai aplikasi sudah tepat: `minimaxai/minimax-m3.1-flash`. Jangan ganti ke `MiniMax-M3.1-Flash` — itu nama untuk API resmi MiniMax yang berbayar.
+
+#### Cara dapat API key Gemini (cadangan 2)
+
+| Langkah | Yang dilakukan |
+|---|---|
+| 1 | Buka <https://aistudio.google.com/app/apikey> dan login dengan akun Google |
+| 2 | Klik **Create API key** → pilih **Create API key in new project** (atau project yang sudah ada) |
+| 3 | Copy key-nya (diawali `AIza`) |
+| 4 | Tempel ke `GEMINI_API_KEY` di `.env` dan di Environment Variables Vercel |
+
+Tidak perlu kartu kredit untuk free tier. Perlu diingat: pada free tier, Google dapat memakai data request untuk meningkatkan produk — itu alasan Gemini jadi cadangan kedua, bukan pertama.
+
+Urutan fallback bisa diubah lewat `AI_FALLBACKS`, misalnya `gemini,minimax-nim`. Provider tanpa API key otomatis dilewati. Bila semua gagal, sistem jatuh ke `mode: rule` dengan catatan error di laporan. Tokenator bisa dipakai dengan `AI_FALLBACKS=tokenator,gemini` + `TOKENATOR_API_KEY`.
 
 Pantau status koneksi lewat:
 
@@ -408,9 +428,10 @@ Repo sudah terhubung ke Vercel, jadi setiap `git push` ke `main` otomatis deploy
 | `AI_PROVIDER` | ya | `glm-intl` |
 | `ZAI_API_KEY` | ya | API key dari <https://z.ai/manage-apikey/apikey-list> |
 | `AI_MODEL` | tidak | `glm-4.5-flash` (default) |
-| `AI_FALLBACKS` | tidak | `minimax-tokenator,gemini` (default) — urutan cadangan |
-| `TOKENATOR_API_KEY` | tidak | key gratis dari <https://tokenator.top> untuk MiniMax M3.1 Flash |
+| `AI_FALLBACKS` | tidak | `minimax-nim,gemini` (default) — urutan cadangan |
+| `NVIDIA_API_KEY` | tidak | key gratis `nvapi-...` dari <https://build.nvidia.com> untuk MiniMax M3.1 Flash |
 | `GEMINI_API_KEY` | tidak | key free tier dari <https://aistudio.google.com/apikey> |
+| `TOKENATOR_API_KEY` | tidak | alternatif MiniMax gratis dari <https://tokenator.top> |
 | `AI_FALLBACK_TIMEOUT_MS` | tidak | `30000` lokal; otomatis `10000` di Vercel (primary `35000`) |
 | `ATTEMPTS_REQUIRED` | tidak | `3` |
 | `ALLOW_SIMULATE` | tidak | `false` untuk publik |

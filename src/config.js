@@ -67,7 +67,15 @@ const PROVIDER_PRESETS = {
     model: 'z-ai/glm-4.6',
     keyVars: ['OPENROUTER_API_KEY', 'AI_API_KEY'],
   },
-  // Gateway pihak ketiga. Model MiniMax M3.1 Flash versi GRATIS:
+  // NVIDIA NIM menyediakan MiniMax M3.1 Flash sebagai Free Endpoint.
+  // API key gratis, tanpa kartu kredit; dipakai sbg cadangan MiniMax utama.
+  'minimax-nim': {
+    label: 'MiniMax M3.1 Flash (NVIDIA NIM, gratis)',
+    baseUrl: 'https://integrate.api.nvidia.com/v1',
+    model: 'minimaxai/minimax-m3.1-flash',
+    keyVars: ['NVIDIA_API_KEY', 'NVIDIA_NIM_API_KEY'],
+  },
+  // Alternatif gateway pihak ketiga. MiniMax M3.1 Flash GRATIS:
   // 4 juta token + 50 request per hari per key, reset 00:00 UTC.
   'minimax-tokenator': {
     label: 'MiniMax M3.1 Flash (Tokenator, gratis)',
@@ -117,7 +125,9 @@ const PROVIDER_ALIASES = {
   'z.ai': 'glm-intl',
   zhipu: 'glm',
   tokenator: 'minimax-tokenator',
-  'minimax-free': 'minimax-tokenator',
+  'minimax-free': 'minimax-nim',
+  nim: 'minimax-nim',
+  'minimax-nvidia': 'minimax-nim',
   hunyuan: 'hy4',
   'hy-flash': 'hy4',
   moonshot: 'kimi',
@@ -125,6 +135,7 @@ const PROVIDER_ALIASES = {
 
 const AUTO_DETECT_ORDER = [
   'glm-intl',
+  'minimax-nim',
   'minimax-tokenator',
   'gemini',
   'glm',
@@ -190,11 +201,11 @@ function resolveAI() {
 
 /**
  * Provider cadangan dipakai berurutan bila provider utama gagal/timeout.
- * Default: MiniMax M3.1 Flash gratis via Tokenator, lalu Gemini (free tier).
+ * Default: MiniMax M3.1 Flash gratis via NVIDIA NIM, lalu Gemini (free tier).
  * Provider tanpa API key otomatis dilewati.
  */
 function resolveFallbacks(primary) {
-  const raw = (env.AI_FALLBACKS || 'minimax-tokenator,gemini').trim();
+  const raw = (env.AI_FALLBACKS || 'minimax-nim,gemini').trim();
   if (!raw || raw.toLowerCase() === 'none' || raw.toLowerCase() === 'off') return [];
 
   const fallbackTimeout = Math.min(

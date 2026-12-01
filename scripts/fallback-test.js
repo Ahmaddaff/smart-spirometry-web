@@ -2,15 +2,15 @@
 
 /**
  * Uji rantai fallback TANPA memanggil API sungguhan.
- * Primary sengaja gagal -> cadangan Tokenator harus dipakai.
+ * Primary sengaja gagal -> cadangan MiniMax NIM harus dipakai.
  * Semua gagal -> harus jatuh ke mode rule.
  */
 
 process.env.AI_PROVIDER = 'glm-intl';
 process.env.ZAI_API_KEY = 'zai-test-key';
-process.env.TOKENATOR_API_KEY = 'tokenator-test-key';
+process.env.NVIDIA_API_KEY = 'nvapi-test-key';
 process.env.GEMINI_API_KEY = '';
-process.env.AI_FALLBACKS = 'minimax-tokenator,gemini';
+process.env.AI_FALLBACKS = 'minimax-nim,gemini';
 process.env.AI_TIMEOUT_MS = '500';
 process.env.AI_FALLBACK_TIMEOUT_MS = '500';
 process.env.DB_DRIVER = 'memory';
@@ -92,9 +92,9 @@ function assert(condition, message) {
   console.log(' provider akhir :', first.provider, '/', first.model, '/', first.mode);
   console.log(' urutan dipanggil:', calls.map((c) => c.model).join(' -> '));
   assert(first.mode === 'ai', 'fallback menghasilkan diagnosa AI');
-  assert(first.provider === 'minimax-tokenator', 'provider cadangan Tokenator dipakai');
+  assert(first.provider === 'minimax-nim', 'provider cadangan MiniMax NIM dipakai');
   assert(first.note && first.note.includes('Provider utama gagal'), 'catatan fallback tercatat');
-  assert(calls.length === 2, 'hanya primary + Tokenator yang dipanggil (Gemini tanpa key dilewati)');
+  assert(calls.length === 2, 'hanya primary + MiniMax NIM yang dipanggil (Gemini tanpa key dilewati)');
 
   calls.length = 0;
   failAll = true;

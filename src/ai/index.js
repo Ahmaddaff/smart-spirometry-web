@@ -34,6 +34,11 @@ CARA MENILAI
 9. Nilai IMT bila tersedia sebagai faktor kontribusi (obesitas menurunkan compliance dinding dada).
 10. Bedakan dengan jujur antara temuan yang didukung data dan yang hanya dugaan.
 
+KETERKAITAN DATA (WAJIB)
+- Setiap kesimpulan harus bisa ditelusur ke data pasien pada prompt: usia, jenis kelamin, tinggi, berat/IMT, nilai tiupan, dan PEF prediksi.
+- Cantumkan angka data yang dipakai di "severity_basis", "findings", atau "rationale".
+- Bila ada data yang tidak diisi, nyatakan keterbatasannya di "limitations". Jangan mengarang nilai pengganti.
+
 GAYA BAHASA
 11. Bahasa Indonesia medis yang jelas, ringkas, dan profesional.
 12. Setiap poin maksimal 20 kata. Maksimal 4 poin per daftar.
@@ -47,6 +52,7 @@ Skema JSON:
 {
   "severity": "Normal" | "Ringan" | "Sedang" | "Berat" | "Sangat Berat",
   "severity_basis": "alasan singkat penetapan kategori",
+  "data_basis": "ringkasan data pasien yang dipakai, mis. 'Laki-laki, 22 tahun, 170 cm, 65 kg, IMT 22.5; PEF 505/533 L/min (95%)'",
   "summary": "3-4 kalimat ringkas tentang kondisi fungsi paru pasien",
   "interpretation": {
     "pef_category": "kategori PEF terhadap prediksi, mis. 'Normal (89% prediksi)'",
@@ -109,6 +115,28 @@ RINGKASAN ANGKA
 - Status reprodusibilitas ATS/ERS: ${quality.acceptable ? 'memenuhi' : 'belum memenuhi'} (${quality.label})
 
 Berikan laporan interpretasi lengkap dalam format JSON sesuai skema.`;
+}
+
+/**
+ * Ringkasan data pasien yang dipakai sebagai dasar penilaian.
+ * Dihitung server-side supaya teksnya selalu sesuai input pasien,
+ * bukan bergantung pada ringkasan buatan model.
+ */
+function buildDataBasis({ patient, session }) {
+  const p = patient || {};
+  const gender = p.gender === 'P' ? 'Perempuan' : p.gender === 'L' ? 'Laki-laki' : 'Gender tidak diisi';
+  const bagian = [
+    gender,
+    p.age != null && p.age !== '' ? `${p.age} tahun` : 'Usia tidak diisi',
+    p.heightCm != null && p.heightCm !== '' ? `${p.heightCm} cm` : 'Tinggi tidak diisi',
+    p.weightKg ? `${p.weightKg} kg` : 'Berat tidak diisi',
+  ];
+  const imt = bmi({ weightKg: p.weightKg, heightCm: p.heightCm });
+  if (imt) bagian.push(`IMT ${imt}`);
+  return (
+    `${bagian.join(', ')}; PEF terbaik ${session.pefBest} dari prediksi ` +
+    `${session.targetPef} L/min (${session.pct}%), ${session.attemptCount || 0} tiupan.`
+  );
 }
 
 // ------------------------------------------------------------------
@@ -294,7 +322,7 @@ function normalizeConditions(value) {
 }
 
 /** Susun objek final dengan bentuk yang dijamin lengkap. */
-function normalizeDiagnosis(parsed, { session, quality }) {
+function normalizeDiagnosis(parsed, { patient, session, quality }) {
   const follow = parsed.follow_up || {};
   const interpretation = parsed.interpretation || {};
   const qualityAi = parsed.quality || {};
@@ -303,6 +331,7 @@ function normalizeDiagnosis(parsed, { session, quality }) {
   return {
     severity: normalizeSeverity(parsed.severity, session.pct),
     severity_basis: str(parsed.severity_basis, `PEF ${session.pct}% dari nilai prediksi.`),
+    data_basis: str(parsed.data_basis, buildDataBasis({ patient, session })),
     summary: str(parsed.summary, 'Tidak ada ringkasan dari model.'),
     interpretation: {
       pef_category: str(interpretation.pef_category, `${session.pct}% dari prediksi`),
@@ -396,6 +425,7 @@ function ruleBasedDiagnosis({ patient, session, attempts, quality, note }) {
     mode: 'rule',
     severity,
     severity_basis: `PEF terbaik ${session.pefBest} L/min = ${pct}% dari prediksi ${session.targetPef} L/min.`,
+    data_basis: buildDataBasis({ patient, session }),
     summary:
       `PEF terbaik ${session.pefBest} L/min (${pct}% prediksi) untuk ${patient.name}, ` +
       `${patient.age} tahun. Kategori ${severity} dengan pola dugaan ${pattern.toLowerCase()}. ` +
@@ -487,7 +517,7 @@ async function diagnose({ patient, session, attempts }) {
         provider: provider.provider,
         model: provider.model,
         mode: 'ai',
-        ...normalizeDiagnosis(parsed, { session, quality }),
+        ...normalizeDiagnosis(parsed, { patient, session, quality }),
         disclaimer: DISCLAIMER,
         note: errors.length ? `Provider utama gagal, cadangan dipakai: ${digest()}` : null,
         latencyMs: Date.now() - startedAt,

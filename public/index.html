@@ -405,6 +405,160 @@
   /* ── Cetak / simpan PDF ────────────────────────────────────── */
   .kop-laporan { display: none; }
 
+  /* ── Footer open-layout (referensi AHDAVERSE): tanpa kartu ──── */
+  .footer-bs {
+    position: relative;
+    margin-top: 10px;
+    padding-top: 34px;
+    border-top: 1px solid var(--c-line);
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--c-elev2) 72%, transparent),
+      transparent 72%
+    );
+    overflow: hidden;
+  }
+  .footer-watermark {
+    position: absolute;
+    left: 50%;
+    bottom: 8px;
+    transform: translateX(-50%);
+    font-size: clamp(58px, 11vw, 150px);
+    font-weight: 800;
+    letter-spacing: -.065em;
+    line-height: 1;
+    white-space: nowrap;
+    color: color-mix(in srgb, var(--c-line) 30%, transparent);
+    -webkit-text-stroke: 1px color-mix(in srgb, var(--c-sub) 14%, transparent);
+    pointer-events: none;
+    user-select: none;
+    z-index: 0;
+  }
+  html.light .footer-watermark {
+    color: color-mix(in srgb, var(--c-line) 45%, transparent);
+    -webkit-text-stroke: 1px rgba(14, 124, 134, .08);
+  }
+  .footer-grid {
+    position: relative;
+    z-index: 1;
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 0 20px;
+    display: grid;
+    grid-template-columns: minmax(220px, 1.6fr) 1fr 1.25fr;
+    gap: 32px;
+  }
+  .footer-logo { width: 92px; height: auto; object-fit: contain; }
+  .footer-desc {
+    margin-top: 12px;
+    max-width: 320px;
+    font-size: 12px;
+    line-height: 1.75;
+    color: var(--c-sub);
+  }
+  .footer-note {
+    margin-top: 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--c-accent);
+  }
+  .footer-note span {
+    width: 7px;
+    height: 7px;
+    border-radius: 9999px;
+    background: var(--c-accent);
+    box-shadow: 0 0 10px color-mix(in srgb, var(--c-accent) 55%, transparent);
+  }
+  .footer-col h3 {
+    margin-bottom: 13px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--c-ink2);
+  }
+  .footer-link {
+    display: block;
+    width: fit-content;
+    margin-bottom: 9px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--c-sub);
+    transition: color .18s ease, transform .18s ease;
+  }
+  .footer-link:hover { color: var(--c-accent); transform: translateX(2px); }
+  .footer-institusi { font-size: 12px; line-height: 1.6; color: var(--c-sub2); }
+  .footer-social { display: flex; flex-wrap: wrap; gap: 9px; margin: 12px 0 10px; }
+  .footer-sosial-link {
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    border: 1px solid var(--c-line);
+    background: var(--c-elev2);
+    color: var(--c-sub);
+    transition: color .18s ease, border-color .18s ease, transform .18s ease;
+  }
+  .footer-sosial-link:hover {
+    color: var(--c-accent);
+    border-color: var(--c-accent-line);
+    transform: translateY(-2px);
+  }
+  .footer-kontak-teks {
+    font-size: 11px;
+    line-height: 1.8;
+    color: var(--c-sub2);
+    word-break: break-word;
+  }
+  .footer-kontak-teks a { color: var(--c-sub); }
+  .footer-kontak-teks a:hover { color: var(--c-accent); }
+  .footer-bottom {
+    position: relative;
+    z-index: 1;
+    max-width: 1280px;
+    margin: 30px auto 0;
+    padding: 14px 20px 18px;
+    border-top: 1px solid var(--c-line);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: space-between;
+    font-size: 11px;
+    line-height: 1.6;
+    color: var(--c-sub2);
+  }
+  .ke-atas {
+    position: fixed;
+    right: 22px;
+    bottom: 22px;
+    z-index: 40;
+    width: 42px;
+    height: 42px;
+    display: grid;
+    place-items: center;
+    border-radius: 9999px;
+    background: var(--c-accent);
+    color: var(--c-accent-ink);
+    box-shadow: 0 10px 26px -10px color-mix(in srgb, var(--c-accent) 70%, transparent);
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(10px);
+    transition: opacity .2s ease, transform .2s ease;
+  }
+  .ke-atas.tampil { opacity: 1; pointer-events: auto; transform: translateY(0); }
+  .ke-atas:hover { filter: brightness(1.08); }
+
+  @media (max-width: 767px) {
+    .footer-grid { grid-template-columns: 1fr 1fr; gap: 26px 18px; }
+    .footer-brand { grid-column: 1 / -1; }
+    .footer-watermark { bottom: 34px; }
+    .footer-bottom { margin-top: 26px; }
+  }
+
   @media print {
     @page { margin: 12mm; }
     html {
@@ -556,7 +710,7 @@
       <img src="/logo-spirometry.png" alt="Logo Smart Spirometry" width="48" height="48"
            class="w-12 h-12 object-contain shrink-0">
       <div>
-        <h1 class="text-[26px] md:text-[30px] font-extrabold bg-gradient-to-r from-accent to-accent2 bg-clip-text text-transparent leading-none tracking-tight">Smart Spirometry</h1>
+        <h1 class="text-[26px] md:text-[30px] font-extrabold bg-gradient-to-r from-accent to-accent2 bg-clip-text text-transparent leading-[1.15] pb-0.5 tracking-tight">Smart Spirometry</h1>
       </div>
     </div>
 
@@ -578,7 +732,7 @@
     <!-- Kolom kiri -->
     <div class="flex flex-col gap-5">
       <!-- Kartu PEF -->
-      <div class="bg-card border border-line rounded-2xl shadow-[var(--c-shadow)] p-5">
+      <div id="ringkasan" class="bg-card border border-line rounded-2xl shadow-[var(--c-shadow)] p-5">
         <div class="flex items-center justify-between mb-1">
           <h2 class="text-[12px] font-bold text-sub uppercase tracking-widest">Peak Flow (PEF)</h2>
           <span class="text-[12px] text-sub">L/min</span>
@@ -604,7 +758,7 @@
         </div>
         <p id="zone-relatif" class="hidden text-[12px] text-sub text-center mt-2 leading-relaxed"></p>
 
-        <p id="pef-arti" class="text-[12px] text-sub leading-relaxed mt-3 pt-3 border-t border-line">
+        <p id="pef-arti" class="text-[12px] text-sub leading-relaxed text-justify mt-3 pt-3 border-t border-line">
           PEF adalah kecepatan maksimum udara saat Anda meniup. Nilainya dibandingkan dengan perkiraan untuk usia dan tinggi Anda.
         </p>
       </div>
@@ -616,9 +770,6 @@
           <span id="attempt-label" class="text-[12px] font-bold text-accent">0/3</span>
         </div>
         <div id="attempt-dots" class="flex items-center justify-center gap-3"></div>
-        <p id="attempt-hint" class="text-[12px] text-sub text-center mt-3 leading-relaxed">
-          Gunakan tombol simulasi di bawah untuk mencoba.
-        </p>
         <button id="btn-simulasi" onclick="simulasiTiupan()" class="hidden w-full mt-3 text-[12px] font-semibold py-2 rounded-lg bg-elev2 hover:bg-elev text-ink2 border border-line transition">
           Simulasi 3 Tiupan (tanpa alat)
         </button>
@@ -633,7 +784,7 @@
 
     <!-- Kolom kanan -->
     <div class="lg:col-span-2 flex flex-col gap-5">
-      <div class="bg-card border border-line rounded-2xl shadow-[var(--c-shadow)] p-5 flex-grow flex flex-col">
+      <div id="grafik" class="bg-card border border-line rounded-2xl shadow-[var(--c-shadow)] p-5 flex-grow flex flex-col">
         <div class="flex items-center justify-between mb-3">
           <h3 class="text-[12px] font-bold text-sub uppercase tracking-widest">Grafik PEF per Tiupan</h3>
           <span class="text-[12px] text-sub">garis putus-putus = target</span>
@@ -667,7 +818,7 @@
   </div>
 
   <!-- ══════════════ KARTU DIAGNOSA AI ══════════════ -->
-  <section class="bg-card border border-line rounded-2xl shadow-[var(--c-shadow)] p-5">
+  <section id="diagnosa" class="bg-card border border-line rounded-2xl shadow-[var(--c-shadow)] p-5">
     <div class="no-print flex flex-wrap items-center justify-between gap-3 mb-4">
       <div class="flex items-center gap-2.5">
         <div class="w-8 h-8 rounded-lg bg-accent grid place-items-center">
@@ -703,28 +854,58 @@
     <div id="diagnosa-body" role="region" aria-live="polite" aria-label="Hasil diagnosa otomatis" aria-busy="false"></div>
   </section>
 
-  <footer class="no-print py-6">
-    <div class="bg-card border border-line rounded-2xl shadow-[var(--c-shadow)] px-6 py-6 sm:px-10 text-center text-[12px] text-sub2">
-      <div class="flex flex-col items-center gap-3">
-        <img src="/breathesync-logo.png" alt="BreatheSync" class="w-40 max-w-[64vw] h-auto object-contain">
-        <span class="w-24 h-px bg-line" aria-hidden="true"></span>
-        <p class="leading-relaxed max-w-xl mx-auto">
-          Sistem ini bukan pengganti diagnosis medis
+  <footer class="no-print footer-bs">
+    <div class="footer-watermark" aria-hidden="true">BREATHESYNC</div>
+    <div class="footer-grid">
+      <div class="footer-brand">
+        <img src="/breathesync-logo.png" alt="BreatheSync" class="footer-logo">
+        <p class="footer-desc">
+          Sistem pemantauan fungsi paru berbasis IoT untuk membantu pembacaan
+          hasil pemeriksaan peak flow pasien.
         </p>
-        <p class="leading-relaxed font-semibold text-ink2">
-          BreatheSync · Universitas Amikom Purwokerto
-        </p>
-        <div class="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[11px] opacity-90">
-          <a href="tel:+62895421169504" class="hover:text-accent transition">+62895421169504</a>
-          <span aria-hidden="true">·</span>
-          <a href="mailto:breathesync@gmail.com" class="hover:text-accent transition break-all">breathesync@gmail.com</a>
-          <span aria-hidden="true">·</span>
-          <a href="https://profilesmartspirometry.vercel.app" target="_blank" rel="noopener noreferrer" class="hover:text-accent transition break-all">profilesmartspirometry.vercel.app</a>
-        </div>
+        <p class="footer-note"><span aria-hidden="true"></span>Sistem ini bukan pengganti diagnosis medis</p>
       </div>
+
+      <nav class="footer-col" aria-label="Navigasi footer">
+        <h3>Navigasi</h3>
+        <a class="footer-link" href="#ringkasan">Ringkasan</a>
+        <a class="footer-link" href="#grafik">Grafik PEF</a>
+        <a class="footer-link" href="#diagnosa">Diagnosa AI</a>
+        <a class="footer-link" href="#kontak">Kontak</a>
+      </nav>
+
+      <div id="kontak" class="footer-col">
+        <h3>Terhubung</h3>
+        <p class="footer-institusi">Universitas Amikom Purwokerto</p>
+        <div class="footer-social">
+          <a class="footer-sosial-link" href="tel:+62895421169504" aria-label="Telepon BreatheSync" title="+62895421169504">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          </a>
+          <a class="footer-sosial-link" href="mailto:breathesync@gmail.com" aria-label="Email BreatheSync" title="breathesync@gmail.com">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m2 7 10 6 10-6"/></svg>
+          </a>
+          <a class="footer-sosial-link" href="https://profilesmartspirometry.vercel.app" target="_blank" rel="noopener noreferrer" aria-label="Website BreatheSync" title="profilesmartspirometry.vercel.app">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 0 20 15.3 15.3 0 0 1 0-20z"/></svg>
+          </a>
+        </div>
+        <p class="footer-kontak-teks">
+          <a href="tel:+62895421169504">+62895421169504</a> ·
+          <a href="mailto:breathesync@gmail.com">breathesync@gmail.com</a><br>
+          <a href="https://profilesmartspirometry.vercel.app" target="_blank" rel="noopener noreferrer">profilesmartspirometry.vercel.app</a>
+        </p>
+      </div>
+    </div>
+
+    <div class="footer-bottom">
+      <p>© 2026 BreatheSync · Universitas Amikom Purwokerto. Seluruh hak dilindungi.</p>
+      <p>Dibuat untuk pemeriksaan fungsi paru berbasis IoT.</p>
     </div>
   </footer>
 </div>
+
+<button id="btn-ke-atas" class="no-print ke-atas" type="button" onclick="keAtas()" aria-label="Kembali ke atas" title="Kembali ke atas">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
+</button>
 
 <script>
 'use strict';
@@ -785,6 +966,19 @@ function toggleTema() {
   try { localStorage.setItem(TEMA_KEY, berikut); } catch (e) { /* mode privat */ }
   terapkanTema(berikut);
 }
+
+/** Tombol kembali ke atas, muncul setelah halaman digulir. */
+function keAtas() {
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function perbaruiTombolAtas() {
+  const btn = el('btn-ke-atas');
+  if (btn) btn.classList.toggle('tampil', window.scrollY > 420);
+}
+
+window.addEventListener('scroll', perbaruiTombolAtas, { passive: true });
+window.addEventListener('load', perbaruiTombolAtas);
 
 /** Preferensi tersimpan, atau ikuti setelan sistem bila belum pernah memilih. */
 function temaAwal() {
@@ -1049,15 +1243,6 @@ function renderDots(count) {
   }
   el('attempt-dots').innerHTML = html;
   el('attempt-label').textContent = `${Math.min(count, required)}/${required}`;
-
-  const hint = el('attempt-hint');
-  if (count >= required) {
-    hint.innerHTML = '<span class="text-emerald-400 font-semibold">✓ Pengukuran lengkap.</span> Analisa otomatis tersedia di bagian Diagnosa AI.';
-  } else if (count === 0) {
-    hint.textContent = 'Gunakan tombol simulasi di bawah untuk mencoba.';
-  } else {
-    hint.innerHTML = `Sudah <span class="font-bold text-accent">${count} tiupan</span>. Sisa ${required - count} lagi untuk menghasilkan analisa, hasilnya tampil di bagian Diagnosa AI di bawah.`;
-  }
 }
 
 function renderPatient(s) {
@@ -1251,8 +1436,13 @@ function renderChart(attempts, target) {
     chart.data.datasets[1].pointRadius = 0;
   }
 
-  const max = Math.max(target || 0, ...attempts.map((a) => a.pressure), 300);
-  chart.options.scales.y.suggestedMax = Math.ceil((max * 1.15) / 50) * 50;
+  // Sumbu Y selalu punya lantai 700 L/min (sesuai tampilan awal), tetapi
+  // melebar otomatis bila ada tiupan di atasnya. Tidak ada angka yang
+  // "terpotong" walaupun firmware kelak mengirim nilai >700 L/min.
+  const nilaiTertinggi = Math.max(target || 0, ...attempts.map((a) => a.pressure));
+  const batasAtas = Math.max(700, Math.ceil((nilaiTertinggi * 1.15) / 100) * 100);
+  chart.options.scales.y.max = batasAtas;
+  chart.options.scales.y.ticks.stepSize = batasAtas > 1500 ? 200 : 100;
 
   // Keterangan target di bawah judul agar grafik langsung bisa dibaca,
   // termasuk saat belum ada tiupan sama sekali.
@@ -1261,7 +1451,10 @@ function renderChart(attempts, target) {
     if (attempts.length) {
       info.innerHTML =
         `Target prediksi <span class="font-bold">${target || 0} L/min</span> · ` +
-        `terbaik saat ini <span class="font-bold">${Math.max(...attempts.map((a) => a.pressure))} L/min</span>`;
+        `terbaik saat ini <span class="font-bold">${Math.max(...attempts.map((a) => a.pressure))} L/min</span>` +
+        (nilaiTertinggi > 700
+          ? ` · <span class="text-accent font-semibold">skala grafik melebar otomatis</span>`
+          : '');
     } else {
       info.innerHTML =
         `Target prediksi <span class="font-bold">${target || 0} L/min</span> · ` +
@@ -1362,6 +1555,19 @@ function renderKopLaporan(data) {
         )
         .join('')}
     </div>`;
+}
+
+/** Fallback bila diagnosis lama belum punya ringkasan data_basis. */
+function dasarDataPasien(s) {
+  const p = s.patient || {};
+  const gender = p.gender === 'P' ? 'Perempuan' : p.gender === 'L' ? 'Laki-laki' : 'Gender tidak diisi';
+  const bagian = [
+    gender,
+    p.age != null && p.age !== '' ? `${p.age} tahun` : 'Usia tidak diisi',
+    p.heightCm != null && p.heightCm !== '' ? `${p.heightCm} cm` : 'Tinggi tidak diisi',
+    p.weightKg ? `${p.weightKg} kg` : 'Berat tidak diisi',
+  ];
+  return `${bagian.join(', ')}; PEF terbaik ${s.pefBest} dari prediksi ${s.targetPef} L/min (${s.pct}%), ${s.attemptCount || 0} tiupan.`;
 }
 
 function renderDiagnosis(data) {
@@ -1518,6 +1724,10 @@ function renderDiagnosis(data) {
         <p class="text-[12px] font-bold uppercase tracking-widest text-accent">Inti Hasil</p>
       </div>
       <p class="text-[15px] font-semibold text-ink leading-relaxed">${escapeHtml(diag.summary)}</p>
+      <p class="text-[12px] text-sub leading-relaxed mt-2">
+        <span class="font-bold text-ink2">Dasar data pasien:</span>
+        ${escapeHtml(diag.data_basis || dasarDataPasien(s))}
+      </p>
       <div class="grid grid-cols-3 gap-2 mt-3">
         <div class="bg-elev2 border border-line rounded-lg px-2.5 py-2">
           <p class="text-[12px] text-sub">PEF terbaik</p>

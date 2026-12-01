@@ -27,6 +27,16 @@
   .sev-Berat        { background: rgba(244,63,94,.15);  color:#fb7185; border:1px solid rgba(244,63,94,.4); }
   .sev-Sangat-Berat { background: rgba(190,18,60,.2);   color:#fda4af; border:1px solid rgba(190,18,60,.5); }
 
+  .pat-Normal      { background: rgba(16,185,129,.15); color:#34d399; border:1px solid rgba(16,185,129,.4); }
+  .pat-Obstruktif  { background: rgba(245,158,11,.15); color:#fbbf24; border:1px solid rgba(245,158,11,.4); }
+  .pat-Restriktif  { background: rgba(56,189,248,.15); color:#38bdf8; border:1px solid rgba(56,189,248,.4); }
+  .pat-Campuran    { background: rgba(167,139,250,.15); color:#c4b5fd; border:1px solid rgba(167,139,250,.4); }
+  .pat-NA          { background: rgba(100,116,139,.15); color:#94a3b8; border:1px solid rgba(100,116,139,.4); }
+
+  .lik-Tinggi { background: rgba(244,63,94,.15);  color:#fb7185; border:1px solid rgba(244,63,94,.4); }
+  .lik-Sedang { background: rgba(245,158,11,.15); color:#fbbf24; border:1px solid rgba(245,158,11,.4); }
+  .lik-Rendah { background: rgba(100,116,139,.15); color:#94a3b8; border:1px solid rgba(100,116,139,.4); }
+
   .dot { width: 2.25rem; height: 2.25rem; border-radius: 9999px; display:grid; place-items:center; font-size:.75rem; font-weight:700; border:1px solid #334155; color:#64748b; background:#0f172a; transition: all .25s ease; }
   .dot.on { background: rgba(34,211,238,.15); border-color: rgba(34,211,238,.6); color:#22d3ee; box-shadow: 0 0 14px rgba(34,211,238,.25); }
 
@@ -552,6 +562,16 @@ const SEV_CLASS = {
   'Sangat Berat': 'sev-Sangat-Berat',
 };
 
+const PATTERN_CLASS = {
+  Normal: 'pat-Normal',
+  Obstruktif: 'pat-Obstruktif',
+  Restriktif: 'pat-Restriktif',
+  Campuran: 'pat-Campuran',
+  'Tidak dapat disimpulkan': 'pat-NA',
+};
+
+const LIK_CLASS = { Tinggi: 'lik-Tinggi', Sedang: 'lik-Sedang', Rendah: 'lik-Rendah' };
+
 function renderDiagnosis(data) {
   const box = el('diagnosa-body');
   const s = data.session;
@@ -592,7 +612,10 @@ function renderDiagnosis(data) {
     return;
   }
 
-  const sevClass = SEV_CLASS[diag.severity] || 'sev-Sedang';
+  const q = diag.qualityMetrics || {};
+  const interp = diag.interpretation || {};
+  const fu = diag.follow_up || {};
+
   const list = (items, marker) =>
     items && items.length
       ? `<ul class="space-y-1.5">${items
@@ -603,25 +626,83 @@ function renderDiagnosis(data) {
           .join('')}</ul>`
       : '<p class="text-[11px] text-slate-600">—</p>';
 
+  const sec = (title, content) => `
+    <div>
+      <h4 class="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">${title}</h4>
+      ${content}
+    </div>`;
+
+  const sevChip = `<span class="chip ${SEV_CLASS[diag.severity] || 'sev-Sedang'}">${escapeHtml(diag.severity)}</span>`;
+  const patChip = `<span class="chip ${PATTERN_CLASS[interp.pattern] || 'pat-NA'}">Pola: ${escapeHtml(interp.pattern || '—')}</span>`;
+  const zoneChip = `<span class="chip bg-slate-800 text-slate-300 border border-slate-700">${escapeHtml(s.zoneLabel || '')}</span>`;
+  const refChip = diag.referral && diag.referral.needed
+    ? '<span class="chip bg-rose-500/15 text-rose-300 border border-rose-500/40">Perlu rujukan</span>'
+    : '<span class="chip bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">Rujukan belum perlu</span>';
+
+  const conditions = (diag.possible_conditions || []).length
+    ? `<div class="grid gap-2">${diag.possible_conditions
+        .map(
+          (c) => `
+        <div class="bg-slate-800/40 border border-slate-700/60 rounded-lg px-3 py-2.5">
+          <div class="flex items-start justify-between gap-2">
+            <p class="text-[11.5px] font-bold text-slate-200 leading-snug">${escapeHtml(c.name)}</p>
+            <span class="chip ${LIK_CLASS[c.likelihood] || 'lik-Rendah'} shrink-0">${escapeHtml(c.likelihood)}</span>
+          </div>
+          <p class="text-[10.5px] text-slate-400 mt-1 leading-relaxed">${escapeHtml(c.rationale)}</p>
+        </div>`
+        )
+        .join('')}</div>`
+    : '<p class="text-[11px] text-slate-600">Tidak ada dugaan kondisi yang dapat disusun dari data ini.</p>';
+
+  const metric = (label, value) => `
+    <div class="bg-slate-900/60 border border-slate-700/50 rounded-lg px-2 py-1.5">
+      <p class="text-[9.5px] text-slate-500">${label}</p>
+      <p class="text-[11px] font-bold text-slate-200">${value}</p>
+    </div>`;
+
+  const fuCol = (title, items, color) => `
+    <div class="bg-slate-800/40 border border-slate-700/60 rounded-xl p-3">
+      <h4 class="text-[10px] font-bold uppercase tracking-widest ${color} mb-2">${title}</h4>
+      ${list(items, '›')}
+    </div>`;
+
   box.innerHTML = `
+    <div class="flex flex-wrap items-center gap-2 mb-4">
+      ${sevChip}${patChip}${zoneChip}${refChip}
+      <span class="text-[10px] text-slate-500 ml-auto">keyakinan ${diag.confidence}%</span>
+    </div>
+
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
       <div class="lg:col-span-2 space-y-4">
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="chip ${sevClass}">${escapeHtml(diag.severity)}</span>
-          <span class="chip bg-slate-800 text-slate-400 border border-slate-700">${escapeHtml(s.zoneLabel || '')}</span>
-          <span class="text-[10px] text-slate-500">keyakinan ${diag.confidence}%</span>
-        </div>
-
         <p class="text-[13px] text-slate-200 leading-relaxed">${escapeHtml(diag.summary)}</p>
 
-        <div>
-          <h4 class="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">Temuan</h4>
-          ${list(diag.findings, '•')}
+        <div class="bg-slate-800/30 border border-slate-700/50 rounded-xl p-3">
+          <h4 class="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">Interpretasi PEF</h4>
+          <div class="flex items-center justify-between gap-2 text-[11.5px]">
+            <span class="text-slate-400">Kategori</span>
+            <span class="font-semibold text-slate-200">${escapeHtml(interp.pef_category || '—')}</span>
+          </div>
+          <p class="text-[10.5px] text-slate-400 mt-2 leading-relaxed">${escapeHtml(interp.pattern_reason || '')}</p>
         </div>
 
-        <div>
-          <h4 class="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">Rekomendasi</h4>
-          ${list(diag.recommendation, '→')}
+        ${sec('Kemungkinan Kondisi', conditions)}
+
+        ${sec('Temuan', list(diag.findings, '•'))}
+
+        <div class="bg-slate-800/30 border border-slate-700/50 rounded-xl p-3">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <h4 class="text-[10px] font-bold uppercase tracking-widest text-slate-500">Kualitas Teknik</h4>
+            <span class="chip ${(diag.quality && diag.quality.technique === 'Baik') ? 'sev-Normal' : (diag.quality && diag.quality.technique === 'Cukup') ? 'sev-Sedang' : 'sev-Berat'}">
+              ${escapeHtml((diag.quality && diag.quality.technique) || '—')}
+            </span>
+          </div>
+          <p class="text-[10.5px] text-slate-400 leading-relaxed">${escapeHtml((diag.quality && diag.quality.note) || '')}</p>
+          <div class="grid grid-cols-4 gap-2 mt-2.5">
+            ${metric('Variabilitas', q.spreadPct != null ? q.spreadPct + '%' : '—')}
+            ${metric('Selisih 2 terbaik', q.bestTwoGapPct != null ? q.bestTwoGapPct + '%' : '—')}
+            ${metric('Tren', q.trend || '—')}
+            ${metric('ATS/ERS', q.acceptable ? 'Memenuhi' : 'Belum')}
+          </div>
         </div>
       </div>
 
@@ -632,9 +713,11 @@ function renderDiagnosis(data) {
             <div class="flex justify-between gap-2"><dt class="text-slate-500">PEF terbaik</dt><dd class="text-slate-200 font-semibold">${s.pefBest} L/min</dd></div>
             <div class="flex justify-between gap-2"><dt class="text-slate-500">Prediksi</dt><dd class="text-slate-200 font-semibold">${s.targetPef} L/min</dd></div>
             <div class="flex justify-between gap-2"><dt class="text-slate-500">Capaian</dt><dd class="text-slate-200 font-semibold">${s.pct}%</dd></div>
+            <div class="flex justify-between gap-2"><dt class="text-slate-500">Rentang</dt><dd class="text-slate-200 font-semibold">${q.spread != null ? q.spread + ' L/min' : '—'}</dd></div>
             <div class="flex justify-between gap-2"><dt class="text-slate-500">Jumlah tiupan</dt><dd class="text-slate-200 font-semibold">${s.attemptCount}</dd></div>
           </dl>
         </div>
+
         ${
           diag.red_flags && diag.red_flags.length
             ? `<div class="bg-rose-500/10 border border-rose-500/30 rounded-xl p-3">
@@ -643,6 +726,12 @@ function renderDiagnosis(data) {
                </div>`
             : ''
         }
+
+        <div class="bg-slate-800/40 border border-slate-700/60 rounded-xl p-3">
+          <h4 class="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">Rujukan</h4>
+          <p class="text-[10.5px] text-slate-400 leading-relaxed">${escapeHtml((diag.referral && diag.referral.reason) || '—')}</p>
+        </div>
+
         ${
           diag.mode === 'rule'
             ? `<div class="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3">
@@ -651,6 +740,7 @@ function renderDiagnosis(data) {
                </div>`
             : ''
         }
+
         <div class="bg-slate-800/40 border border-slate-700/60 rounded-xl p-3">
           <h4 class="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">Metadata</h4>
           <dl class="space-y-1 text-[10.5px]">
@@ -661,6 +751,29 @@ function renderDiagnosis(data) {
         </div>
       </div>
     </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mt-4">
+      ${fuCol('Tindak Lanjut Segera', fu.segera, 'text-rose-300')}
+      ${fuCol('Dalam 1-2 Minggu', fu.minggu_1_2, 'text-amber-300')}
+      ${fuCol('Jangka Panjang', fu.jangka_panjang, 'text-emerald-300')}
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
+      <div class="bg-slate-800/40 border border-slate-700/60 rounded-xl p-3">
+        <h4 class="text-[10px] font-bold uppercase tracking-widest text-cyan-300 mb-2">Pemeriksaan Lanjutan</h4>
+        ${list(diag.recommended_tests, '＋')}
+      </div>
+      <div class="bg-slate-800/40 border border-slate-700/60 rounded-xl p-3">
+        <h4 class="text-[10px] font-bold uppercase tracking-widest text-violet-300 mb-2">Edukasi Pasien</h4>
+        ${list(diag.patient_education, '·')}
+      </div>
+    </div>
+
+    <div class="mt-3 bg-slate-800/30 border border-slate-700/50 rounded-xl p-3">
+      <h4 class="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1.5">Batasan Pemeriksaan</h4>
+      <p class="text-[10.5px] text-slate-400 leading-relaxed">${escapeHtml(diag.limitations || '')}</p>
+    </div>
+
     <p class="text-[10px] text-slate-600 mt-4 border-t border-slate-800 pt-3 leading-relaxed">${escapeHtml(diag.disclaimer || '')}</p>`;
 }
 

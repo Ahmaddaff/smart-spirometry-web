@@ -182,9 +182,49 @@ Kalau berhasil, isi `.env` dengan `AI_PROVIDER=glm` + `GLM_API_KEY=...`.
 | **OpenRouter** | `AI_PROVIDER=openrouter` + `OPENROUTER_API_KEY` | Satu key untuk banyak model, bisa dipakai membandingkan model. |
 | **OpenAI** | `AI_PROVIDER=openai` + `OPENAI_API_KEY` | Berbayar. |
 
-**Saran praktis:** GLM-5.3-Flash sebagai utama, dan simpan `GEMINI_API_KEY` sebagai cadangan — cukup ganti `AI_PROVIDER` bila GLM sedang gangguan.
+**Saran praktis:** `glm-4.5-flash` sebagai utama (gratis), dan simpan `GEMINI_API_KEY` sebagai cadangan — cukup ganti `AI_PROVIDER` bila GLM sedang gangguan.
 
-Tanpa API key sama sekali, sistem otomatis memakai `mode: rule` dan dashboard menampilkan badge **"Mode aturan (tanpa AI)"**.
+Tanpa API key sama sekali, sistem otomatis memakai `mode: rule` dan dashboard menampilkan badge **"Mode aturan (tanpa AI)"**. Mode ini menghasilkan laporan dengan struktur yang sama, hanya isinya lebih generik.
+
+---
+
+## Struktur Laporan Diagnosa
+
+Setiap diagnosa menghasilkan satu objek JSON lengkap (disimpan di kolom
+`diagnoses.payload`) dan dirender menjadi kartu laporan di dashboard.
+
+| Bagian | Isi |
+|---|---|
+| `severity` + `severity_basis` | Kategori keparahan dan alasan penetapannya |
+| `summary` | Ringkasan klinis 3-4 kalimat |
+| `interpretation` | `pef_category`, `pattern` (Normal / Obstruktif / Restriktif / Campuran / Tidak dapat disimpulkan), `pattern_reason` |
+| `quality` | Penilaian teknik meniup + catatan |
+| `qualityMetrics` | Dihitung server, bukan AI: variabilitas %, selisih dua tiupan terbaik %, tren, status ATS/ERS |
+| `possible_conditions` | Daftar `{name, likelihood: Tinggi/Sedang/Rendah, rationale}` |
+| `findings` | Temuan interpretatif berbasis angka |
+| `follow_up` | Tindakan `segera`, `minggu_1_2`, `jangka_panjang` |
+| `recommended_tests` | Pemeriksaan penunjang yang disarankan |
+| `patient_education` | Penjelasan bahasa awam untuk pasien |
+| `red_flags` | Gejala bahaya yang memerlukan rujukan segera |
+| `referral` | `{needed, reason}` |
+| `limitations` | Apa yang tidak dapat disimpulkan dari PEF saja |
+| `confidence` | 0-100, keyakinan model |
+
+### Kualitas teknik (kriteria ATS/ERS)
+
+Dihitung di `src/spirometry.js` → `analyzeAttempts()`, bukan oleh AI:
+
+- **Reprodusibel** bila dua nilai PEF terbesar berselisih ≤ 20 L/min atau ≤ 10%.
+- **Dapat diterima** bila jumlah tiupan ≥ 3 *dan* reprodusibel.
+- **Variabilitas** = (tertinggi − terendah) / tertinggi × 100%.
+- **Tren** dibandingkan tiupan pertama vs terakhir (ambang 5%).
+
+Contoh keluaran: `variabilitas 20,7% · 2 terbaik 8,6% · tren meningkat · ATS memenuhi`.
+
+### Catatan klinis penting
+
+- Zona hanya menyatakan **capaian terhadap prediksi** (hijau ≥80%, kuning 50-79%, merah <50%). Zona **tidak** menyebut pola obstruktif/restriktif — penentuan pola ada di `interpretation.pattern` dan tetap bersifat dugaan karena FEV1/FVC tidak diukur.
+- Prompt secara eksplisit melarang AI menegakkan diagnosis pasti dan meresepkan obat.
 
 ---
 

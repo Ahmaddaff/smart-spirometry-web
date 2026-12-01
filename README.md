@@ -73,6 +73,7 @@ Hasil saat ini: **154 elemen teks, 0 gagal** di kedua tema.
 smart-spirometry-web/
 ├─ server.js                 # Express app + seluruh endpoint
 ├─ public/index.html         # Dashboard (single file, Tailwind + Chart.js)
+├─ public/logo-spirometry.png # Logo mark (latar transparan) + favicon
 ├─ src/
 │  ├─ config.js              # Pembacaan .env & preset provider AI
 │  ├─ spirometry.js          # Rumus PEF prediksi, zona, IMT

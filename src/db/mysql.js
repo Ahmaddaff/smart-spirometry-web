@@ -1,0 +1,412 @@
+'use strict';
+
+/**
+ * Driver database MySQL / MariaDB (Aiven, XAMPP, dsb).
+ * Skema dibuat otomatis saat server start, termasuk migrasi kolom baru
+ * pada tabel lama supaya data yang sudah ada tidak hilang.
+ */
+
+const mysql = require('mysql2/promise');
+const config = require('../config');
+const { percentOfPredicted, zoneFromPercent } = require('../spirometry');
+
+// Ambang heuristik untuk memisahkan satu tiupan dari tiupan berikutnya
+const BLOW_BASELINE = 100; // L/min - di bawah ini dianggap sudah berhenti meniup
+const BLOW_MIN_PEAK = 150; // L/min - puncak minimal agar tiupan dianggap valid
+
+let pool;
+
+async function ensureColumn(table, column, ddl) {
+  const [rows] = await pool.query(
+    `SELECT COUNT(*) AS total
+       FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
+    [table, column]
+  );
+  if (Number(rows[0].total) === 0) {
+    await pool.query(`ALTER TABLE \`${table}\` ADD COLUMN ${ddl}`);
+    console.log(`   + migrasi: ${table}.${column}`);
+  }
+}
+
+async function init() {
+  pool = mysql.createPool({
+    host: config.db.host,
+    port: config.db.port,
+    user: config.db.user,
+    password: config.db.password,
+    database: config.db.database,
+    ssl: config.db.ssl,
+    waitForConnections: true,
+    connectionLimit: 10,
+    queueLimit: 0,
+    timezone: 'local',
+  });
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS patients (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      name VARCHAR(120) NOT NULL,
+      age INT NOT NULL,
+      gender ENUM('L','P') NOT NULL,
+      height_cm INT NOT NULL,
+      weight_kg FLOAT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS sessions (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      patient_id INT NOT NULL,
+      device_id VARCHAR(50) DEFAULT 'SPIRO-01',
+      target_pef FLOAT NOT NULL DEFAULT 0,
+      pef_best FLOAT NOT NULL DEFAULT 0,
+      pct_predicted FLOAT NOT NULL DEFAULT 0,
+      zone VARCHAR(20) DEFAULT 'Menunggu',
+      attempt_count INT NOT NULL DEFAULT 0,
+      status ENUM('active','completed') NOT NULL DEFAULT 'active',
+      diagnosis_status VARCHAR(20) NOT NULL DEFAULT 'idle',
+      diagnosis_error TEXT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      completed_at TIMESTAMP NULL,
+      INDEX idx_status (status),
+      INDEX idx_patient (patient_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS test_logs (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      session_id INT NULL,
+      patient_id INT NULL,
+      device_id VARCHAR(50) DEFAULT 'SPIRO-01',
+      pressure FLOAT NOT NULL,
+      zone_status VARCHAR(20) NULL,
+      attempt_no INT NOT NULL DEFAULT 1,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_session (session_id),
+      INDEX idx_created (created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS diagnoses (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      session_id INT NOT NULL,
+      patient_id INT NULL,
+      provider VARCHAR(40) NULL,
+      model VARCHAR(80) NULL,
+      severity VARCHAR(30) NULL,
+      summary TEXT NULL,
+      payload LONGTEXT NULL,
+      latency_ms INT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_session (session_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  `);
+
+  // Migrasi untuk database lama (v1) yang belum punya kolom-kolom ini
+  await ensureColumn('patients', 'weight_kg', 'weight_kg FLOAT NULL AFTER height_cm');
+  await ensureColumn('test_logs', 'session_id', 'session_id INT NULL AFTER id');
+  await ensureColumn('test_logs', 'attempt_no', 'attempt_no INT NOT NULL DEFAULT 1');
+
+  return { driver: 'mysql' };
+}
+
+async function health() {
+  try {
+    const [rows] = await pool.query('SELECT 1 AS ok');
+    return { ok: rows.length > 0, driver: 'mysql', database: config.db.database };
+  } catch (err) {
+    return { ok: false, driver: 'mysql', error: err.message };
+  }
+}
+
+async function createSession({ patient, deviceId, targetPef }) {
+  const [res] = await pool.query(
+    'INSERT INTO patients (name, age, gender, height_cm, weight_kg) VALUES (?, ?, ?, ?, ?)',
+    [patient.name, patient.age, patient.gender, patient.heightCm, patient.weightKg || null]
+  );
+  const patientId = res.insertId;
+
+  const [sess] = await pool.query(
+    'INSERT INTO sessions (patient_id, device_id, target_pef, status, diagnosis_status) VALUES (?, ?, ?, ?, ?)',
+    [patientId, deviceId, targetPef, 'active', 'idle']
+  );
+
+  return sess.insertId;
+}
+
+async function getSessionRow(id) {
+  const [rows] = await pool.query(
+    `SELECT s.*, p.name, p.age, p.gender, p.height_cm, p.weight_kg
+       FROM sessions s LEFT JOIN patients p ON p.id = s.patient_id
+      WHERE s.id = ? LIMIT 1`,
+    [id]
+  );
+  return rows[0] || null;
+}
+
+async function getActiveSession(deviceId) {
+  const [rows] = deviceId
+    ? await pool.query(
+        `SELECT * FROM sessions WHERE status = 'active' AND device_id = ?
+          ORDER BY id DESC LIMIT 1`,
+        [deviceId]
+      )
+    : [[]];
+
+  if (rows[0]) return rows[0];
+
+  const [fallback] = await pool.query(
+    `SELECT * FROM sessions WHERE status = 'active' ORDER BY id DESC LIMIT 1`
+  );
+  return fallback[0] || null;
+}
+
+async function addSample({ sessionId, deviceId, pressure, deviceZone, gapSeconds, forceNewAttempt }) {
+  const [sessionRows] = await pool.query(
+    'SELECT id, status, device_id, patient_id FROM sessions WHERE id = ? LIMIT 1',
+    [sessionId]
+  );
+  const session = sessionRows[0];
+  if (!session) throw new Error(`Sesi ${sessionId} tidak ditemukan`);
+  if (session.status !== 'active') throw new Error('Sesi sudah diakhiri');
+
+  // Hitung jarak ke sample terakhir memakai jam database (hindari beda timezone)
+  const [lastRows] = await pool.query(
+    `SELECT attempt_no, TIMESTAMPDIFF(SECOND, created_at, NOW()) AS age_seconds
+       FROM test_logs WHERE session_id = ? ORDER BY id DESC LIMIT 1`,
+    [sessionId]
+  );
+
+  const gap = gapSeconds || 6;
+  const last = lastRows[0];
+
+  let lastAttemptPeak = 0;
+  if (last) {
+    const [peakRows] = await pool.query(
+      'SELECT COALESCE(MAX(pressure),0) AS peak FROM test_logs WHERE session_id = ? AND attempt_no = ?',
+      [sessionId, last.attempt_no]
+    );
+    lastAttemptPeak = Number(peakRows[0].peak) || 0;
+  }
+
+  const gapExceeded = last && Number(last.age_seconds) > gap;
+  const returnedToBaseline =
+    Boolean(last) && lastAttemptPeak >= BLOW_MIN_PEAK && Number(pressure) < BLOW_BASELINE;
+
+  const startNew = !last || forceNewAttempt || gapExceeded || returnedToBaseline;
+  const attemptNo = startNew ? (last ? last.attempt_no + 1 : 1) : last.attempt_no;
+
+  await pool.query(
+    `INSERT INTO test_logs (session_id, patient_id, device_id, pressure, zone_status, attempt_no)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [
+      sessionId,
+      session.patient_id,
+      deviceId || session.device_id,
+      Number(pressure) || 0,
+      // Tabel lama v1 memakai NOT NULL pada zone_status -> pakai string kosong
+      deviceZone || '',
+      attemptNo,
+    ]
+  );
+
+  await pool.query(
+    `UPDATE sessions s
+        SET pef_best = (SELECT COALESCE(MAX(pressure),0) FROM test_logs WHERE session_id = s.id),
+            attempt_count = (SELECT COALESCE(MAX(attempt_no),0) FROM test_logs WHERE session_id = s.id)
+      WHERE s.id = ?`,
+    [sessionId]
+  );
+
+  const [aggRows] = await pool.query(
+    'SELECT pef_best, target_pef, attempt_count FROM sessions WHERE id = ? LIMIT 1',
+    [sessionId]
+  );
+  const agg = aggRows[0];
+  const pct = percentOfPredicted(agg.pef_best, agg.target_pef);
+  const zone = zoneFromPercent(pct).short;
+
+  await pool.query('UPDATE sessions SET pct_predicted = ?, zone = ? WHERE id = ?', [
+    pct,
+    zone,
+    sessionId,
+  ]);
+
+  return {
+    attemptCount: Number(agg.attempt_count),
+    pefBest: Number(agg.pef_best),
+    pct,
+    zone,
+    attemptNo,
+  };
+}
+
+async function getSessionState(id) {
+  const session = await getSessionRow(id);
+  if (!session) return null;
+
+  const [logs] = await pool.query(
+    `SELECT attempt_no, pressure, created_at
+       FROM test_logs WHERE session_id = ?
+      ORDER BY attempt_no ASC, pressure DESC`,
+    [id]
+  );
+
+  const byAttempt = new Map();
+  for (const log of logs) {
+    if (!byAttempt.has(log.attempt_no)) byAttempt.set(log.attempt_no, log);
+  }
+
+  const attempts = [...byAttempt.values()].map((log) => {
+    const pct = percentOfPredicted(log.pressure, session.target_pef);
+    const zone = zoneFromPercent(pct);
+    return {
+      attemptNo: log.attempt_no,
+      pressure: Number(log.pressure),
+      pct,
+      zone: zone.short,
+      zoneKey: zone.key,
+      at: log.created_at,
+    };
+  });
+
+  const [diagRows] = await pool.query(
+    'SELECT payload FROM diagnoses WHERE session_id = ? ORDER BY id DESC LIMIT 1',
+    [id]
+  );
+
+  let diagnosis = null;
+  if (diagRows[0] && diagRows[0].payload) {
+    try {
+      diagnosis = JSON.parse(diagRows[0].payload);
+    } catch {
+      diagnosis = null;
+    }
+  }
+
+  const pct = Number(session.pct_predicted) || 0;
+  const zone = zoneFromPercent(pct);
+
+  return {
+    session: {
+      id: session.id,
+      deviceId: session.device_id,
+      targetPef: Number(session.target_pef),
+      pefBest: Number(session.pef_best),
+      pct,
+      zone: session.zone,
+      zoneKey: zone.key,
+      zoneLabel: zone.label,
+      attemptCount: Number(session.attempt_count),
+      status: session.status,
+      diagnosisStatus: session.diagnosis_status,
+      diagnosisError: session.diagnosis_error,
+      createdAt: session.created_at,
+      completedAt: session.completed_at,
+      patient: {
+        id: session.patient_id,
+        name: session.name,
+        age: session.age,
+        gender: session.gender,
+        heightCm: session.height_cm,
+        weightKg: session.weight_kg,
+      },
+    },
+    attempts,
+    diagnosis,
+  };
+}
+
+async function claimDiagnosis(sessionId) {
+  const [res] = await pool.query(
+    `UPDATE sessions SET diagnosis_status = 'pending', diagnosis_error = NULL
+      WHERE id = ? AND diagnosis_status IN ('idle','error')`,
+    [sessionId]
+  );
+  return res.affectedRows > 0;
+}
+
+async function setDiagnosisStatus(sessionId, status, error) {
+  await pool.query('UPDATE sessions SET diagnosis_status = ?, diagnosis_error = ? WHERE id = ?', [
+    status,
+    error ? String(error).slice(0, 1000) : null,
+    sessionId,
+  ]);
+}
+
+async function saveDiagnosis(sessionId, diagnosis) {
+  const [rows] = await pool.query('SELECT patient_id FROM sessions WHERE id = ? LIMIT 1', [
+    sessionId,
+  ]);
+
+  await pool.query(
+    `INSERT INTO diagnoses (session_id, patient_id, provider, model, severity, summary, payload, latency_ms)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      sessionId,
+      rows[0] ? rows[0].patient_id : null,
+      diagnosis.provider,
+      diagnosis.model,
+      diagnosis.severity,
+      diagnosis.summary,
+      JSON.stringify(diagnosis),
+      diagnosis.latencyMs || null,
+    ]
+  );
+
+  await pool.query(
+    `UPDATE sessions SET diagnosis_status = 'ready', diagnosis_error = NULL WHERE id = ?`,
+    [sessionId]
+  );
+}
+
+async function completeSession(sessionId) {
+  await pool.query(
+    `UPDATE sessions SET status = 'completed', completed_at = NOW() WHERE id = ? AND status = 'active'`,
+    [sessionId]
+  );
+  return getSessionRow(sessionId);
+}
+
+async function resetSession(sessionId) {
+  await pool.query('DELETE FROM test_logs WHERE session_id = ?', [sessionId]);
+  await pool.query('DELETE FROM diagnoses WHERE session_id = ?', [sessionId]);
+  await pool.query(
+    `UPDATE sessions
+        SET pef_best = 0, pct_predicted = 0, zone = 'Menunggu',
+            attempt_count = 0, diagnosis_status = 'idle', diagnosis_error = NULL
+      WHERE id = ?`,
+    [sessionId]
+  );
+  return getSessionRow(sessionId);
+}
+
+async function listSessions(limit = 20) {
+  const [rows] = await pool.query(
+    `SELECT s.*, p.name AS patient_name
+       FROM sessions s LEFT JOIN patients p ON p.id = s.patient_id
+      ORDER BY s.id DESC LIMIT ?`,
+    [Number(limit) || 20]
+  );
+  return rows;
+}
+
+module.exports = {
+  init,
+  health,
+  createSession,
+  getSessionState,
+  getSessionRow,
+  getActiveSession,
+  addSample,
+  claimDiagnosis,
+  setDiagnosisStatus,
+  saveDiagnosis,
+  completeSession,
+  resetSession,
+  listSessions,
+};

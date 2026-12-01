@@ -1,0 +1,228 @@
+# Smart Spirometry Web v2
+
+Dashboard web untuk sistem IoT spirometer (ESP8266) dengan **diagnosa otomatis berbasis AI** setelah sejumlah tiupan terpenuhi.
+
+---
+
+## Fitur Utama
+
+| Fitur | Keterangan |
+|---|---|
+| **Multi-pasien** | Setiap sesi terikat ke satu pasien (nama, usia, gender, tinggi, berat). Tidak lagi memakai `patient_id = 1` global. |
+| **Diagnosa AI otomatis** | Setelah `ATTEMPTS_REQUIRED` tiupan (default **3**), diagnosa langsung dijalankan dan tampil di dashboard tanpa klik apa pun. |
+| **Zona berbasis target pasien** | Zona hijau/kuning/merah dihitung dari % PEF terhadap nilai prediksi pasien, bukan ambang tetap. |
+| **Pemisahan tiupan otomatis** | Satu tiupan dipisahkan dari tiupan berikutnya berdasarkan jeda waktu **atau** saat tekanan turun kembali ke baseline. Aman untuk alat yang mengirim 1 nilai per tiupan maupun yang streaming. |
+| **Dua driver database** | `memory` (langsung jalan, tanpa setup) dan `mysql` (Aiven/XAMPP) dengan migrasi otomatis. |
+| **Fallback tanpa API key** | Jika AI tidak tersedia, sistem tetap memberi diagnosa berbasis aturan persentase PEF. |
+| **Mode simulasi** | Tombol "Simulasi 3 Tiupan" untuk demo tanpa alat fisik. |
+
+---
+
+## Struktur Folder
+
+```
+smart-spirometry-web/
+├─ server.js                 # Express app + seluruh endpoint
+├─ public/index.html         # Dashboard (single file, Tailwind + Chart.js)
+├─ src/
+│  ├─ config.js              # Pembacaan .env & preset provider AI
+│  ├─ spirometry.js          # Rumus PEF prediksi, zona, IMT
+│  ├─ ai/index.js            # Adapter AI (OpenAI-compatible) + fallback rule
+│  └─ db/
+│     ├─ index.js            # Pemilih driver
+│     ├─ memory.js           # Driver in-memory
+│     └─ mysql.js            # Driver MySQL + auto-migrasi skema
+├─ scripts/simulate-device.js # Simulator ESP8266 untuk CLI
+├─ .env.example
+└─ vercel.json
+```
+
+---
+
+## Menjalankan di Lokal
+
+```bash
+npm install
+cp .env.example .env     # Windows: copy .env.example .env
+npm start
+```
+
+Buka **http://localhost:3000**.
+
+Default `.env` memakai `DB_DRIVER=memory`, jadi langsung jalan tanpa MySQL.
+Data hilang saat server dimatikan — cukup untuk uji alur & tampilan.
+
+### Memakai MySQL / Aiven
+
+```env
+DB_DRIVER=mysql
+DB_HOST=xxxx.aivencloud.com
+DB_PORT=11614
+DB_USER=avnadmin
+DB_PASSWORD=********
+DB_NAME=defaultdb
+```
+
+Tabel `patients`, `sessions`, `test_logs`, `diagnoses` dibuat otomatis saat start.
+Database lama (v1) ikut dimigrasi: kolom `weight_kg`, `session_id`, `attempt_no` ditambahkan tanpa menghapus data.
+
+### Uji tanpa alat fisik
+
+- **Lewat UI**: tombol *Simulasi 3 Tiupan (tanpa alat)*.
+- **Lewat CLI**:
+  ```bash
+  node scripts/simulate-device.js --blows 3 --interval 7
+  node scripts/simulate-device.js --pressures 380,420,455
+  ```
+  Script ini memakai endpoint yang sama dengan ESP8266 (`POST /api/data`).
+
+---
+
+## Konfigurasi AI
+
+Sistem memakai protokol **OpenAI Chat Completions**, jadi provider apa pun yang kompatibel bisa dipakai hanya dengan mengganti base URL + model.
+
+---
+
+## Cara Mendapatkan API Key GLM (Langkah demi Langkah)
+
+> **Penting:** `bigmodel.cn` adalah situs **Tiongkok**. Seluruh menunya Mandarin dan pendaftaran mewajibkan **nomor HP +86** + verifikasi identitas. Untuk pengguna di Indonesia, pakai platform internasional **Z.AI** — isinya model GLM yang sama, tapi situsnya berbahasa Inggris dan bisa daftar pakai Google/GitHub/Email.
+
+### Jalur A — Z.AI (rekomendasi, Bahasa Inggris)
+
+| Langkah | Yang dilakukan |
+|---|---|
+| 1 | Buka <https://z.ai/model-api> |
+| 2 | Klik **Login** di kanan atas → diarahkan ke halaman *Welcome to Z.ai* |
+| 3 | Pilih **Continue with Google** (paling cepat) — atau **Continue with Email** / **Continue with Github** |
+| 4 | Setujui *Terms of Service*, tunggu sampai kembali ke halaman platform |
+| 5 | Buka <https://z.ai/manage-apikey/apikey-list> |
+| 6 | Klik tombol buat key (biasanya **Create API Key** / **+ New Key**) → beri nama, mis. `spirometry` → konfirmasi |
+| 7 | **Copy** key-nya. Formatnya seperti `xxxxxxxxxxxxxxxx.yyyyyyyyyyyyyyyy` — hanya ditampilkan sekali |
+| 8 | Kalau perlu saldo, isi di <https://z.ai/manage-apikey/billing> |
+
+Lalu isi `.env`:
+
+```env
+AI_PROVIDER=glm-intl
+ZAI_API_KEY=xxxxxxxxxxxxxxxx.yyyyyyyyyyyyyyyy
+```
+
+Restart server, lalu klik tombol **Tes Koneksi AI** di kartu Diagnosa AI.
+Kalau benar, muncul tulisan hijau `OK · glm-5.3-flash · 8xx ms`.
+Bisa juga lewat terminal:
+
+```bash
+curl -X POST http://localhost:3000/api/ai/test
+```
+
+**Biaya:** GLM-5.3-Flash $0.15 / juta token input dan $0.5 / juta token output.
+Satu diagnosa di aplikasi ini kira-kira memakai 700 token input + 400 token output
+→ sekitar **$0.0003 (≈ Rp 5) per pasien**. Praktis gratis untuk skripsi/demo.
+
+### Jalur B — BigModel Tiongkok (`bigmodel.cn`)
+
+Hanya kalau Anda punya nomor HP +86. Alur di situs Mandarin:
+
+| Tulisan di situs | Artinya |
+|---|---|
+| 登录 / 注册 | Masuk / Daftar |
+| 立即注册 | Daftar sekarang |
+| 请输入手机号 | Masukkan nomor HP |
+| 获取验证码 | Kirim kode verifikasi (SMS) |
+| 请输入验证码 | Masukkan kode dari SMS |
+| 请输入用户名/邮箱/手机号 | Username / email / nomor HP |
+| 请输入密码 | Kata sandi |
+| 实名认证 | Verifikasi identitas (KTP/nomor HP) |
+| 密钥管理 / API Keys | Manajemen API key |
+| 创建密钥 | Buat API key |
+| 复制 | Salin |
+| 余额 / 充值 | Saldo / isi ulang |
+| 用户协议 | Perjanjian pengguna |
+
+Kalau berhasil, isi `.env` dengan `AI_PROVIDER=glm` + `GLM_API_KEY=...`.
+
+**Tips membaca situs Mandarin:** di Chrome, klik kanan → *Translate to English* / *Terjemahkan ke bahasa Indonesia*. Terjemahannya kasar tapi cukup untuk navigasi.
+
+---
+
+### Alternatif yang mudah dipasang
+
+| Provider | Env | Catatan |
+|---|---|---|
+| **Google Gemini** | `AI_PROVIDER=gemini` + `GEMINI_API_KEY` | Paling mudah: daftar di <https://aistudio.google.com/apikey> pakai akun Google, tanpa kartu kredit. Free tier harian besar. |
+| **Groq** | `AI_PROVIDER=groq` + `GROQ_API_KEY` | Paling cepat (inference < 1 s), free tier terbatas. |
+| **OpenRouter** | `AI_PROVIDER=openrouter` + `OPENROUTER_API_KEY` | Satu key untuk banyak model, bisa dipakai membandingkan model. |
+| **OpenAI** | `AI_PROVIDER=openai` + `OPENAI_API_KEY` | Berbayar. |
+
+**Saran praktis:** GLM-5.3-Flash sebagai utama, dan simpan `GEMINI_API_KEY` sebagai cadangan — cukup ganti `AI_PROVIDER` bila GLM sedang gangguan.
+
+Tanpa API key sama sekali, sistem otomatis memakai `mode: rule` dan dashboard menampilkan badge **"Mode aturan (tanpa AI)"**.
+
+---
+
+## Alur Kerja
+
+```
+Isi data pasien  ->  sesi aktif + PEF prediksi dihitung
+        |
+Alat kirim tiupan (POST /api/data)
+        |
+Server mengelompokkan jadi "tiupan ke-N" + update PEF terbaik & zona
+        |
+Tiupan ke-3 tercapai  ->  diagnosa AI jalan di background
+        |
+Dashboard polling 1,5 s  ->  kartu diagnosa terisi otomatis
+```
+
+---
+
+## Kontrak API untuk ESP8266
+
+Firmware lama **tidak perlu diubah**. Endpoint tetap sama:
+
+```http
+POST /api/data
+Content-Type: application/json
+
+{ "device_id": "SPIRO-01", "pressure": 480, "status": "Zona Hijau" }
+```
+
+`session_id` opsional. Bila tidak dikirim, server memakai sesi aktif terakhir untuk device tersebut.
+
+| Method | Endpoint | Fungsi |
+|---|---|---|
+| GET | `/api/health` | Status DB, AI, konfigurasi sesi |
+| POST | `/api/sessions` | Buat pasien + sesi baru |
+| GET | `/api/session/active` | Sesi aktif (untuk alat/simulator) |
+| GET | `/api/session/:id/state` | State lengkap (dipolling dashboard) |
+| POST | `/api/data` | Ingest data dari ESP8266 |
+| POST | `/api/ai/test` | Tes koneksi API key AI |
+| POST | `/api/session/:id/diagnose` | Jalankan ulang diagnosa |
+| POST | `/api/session/:id/reset` | Hapus tiupan & diagnosa sesi |
+| POST | `/api/session/:id/complete` | Tutup sesi |
+| GET | `/api/sessions` | Daftar sesi terakhir |
+| POST | `/api/simulate` | Simulasi tiupan (matikan di produksi) |
+
+---
+
+## Skema Database
+
+```sql
+patients  (id, name, age, gender ENUM('L','P'), height_cm, weight_kg, created_at)
+sessions  (id, patient_id, device_id, target_pef, pef_best, pct_predicted, zone,
+           attempt_count, status, diagnosis_status, diagnosis_error, created_at, completed_at)
+test_logs (id, session_id, patient_id, device_id, pressure, zone_status, attempt_no, created_at)
+diagnoses (id, session_id, patient_id, provider, model, severity, summary, payload JSON, latency_ms, created_at)
+```
+
+`diagnosis_status`: `idle` → `pending` → `ready` | `error`.
+
+---
+
+## Catatan Penting
+
+- **Bukan alat diagnosis medis.** Alat hanya mengukur PEF, tidak mengukur FEV1/FVC. Prompt AI dibatasi agar tidak menyimpulkan penyakit pasti dan tidak memberi resep.
+- `POST /api/data` **belum punya autentikasi**. Untuk produksi, tambahkan API key per device (mis. header `X-Device-Key`) agar data tidak bisa disuntik pihak lain.
+- Matikan `ALLOW_SIMULATE=false` saat deploy publik.
+- Untuk Vercel: `server.js` sudah mengekspor `app` (tanpa `listen`) saat `VERCEL=1`, dan `db.init()` dijalankan lazily. Socket.io sudah dihapus karena tidak kompatibel dengan serverless — dashboard memakai polling 1,5 detik.

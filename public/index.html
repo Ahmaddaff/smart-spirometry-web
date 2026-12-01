@@ -1,338 +1,782 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Smart Spirometry Dashboard</title>
-    <!-- Tailwind CSS CDN -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Chart.js CDN -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <!-- Google Fonts -->
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <style>
-        body { font-family: 'Plus Jakarta Sans', sans-serif; }
-        .modal-active { display: flex !important; }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Spirometry · Dashboard</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root { color-scheme: dark; }
+  body { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
+  .modal-mask { display: none; }
+  .modal-mask.open { display: flex; }
+
+  .zone { border-width: 1px; transition: all .25s ease; }
+  .zone-hijau  { background: rgba(16,185,129,.13); color: #34d399; border-color: rgba(16,185,129,.45); box-shadow: 0 0 22px rgba(16,185,129,.12); }
+  .zone-kuning { background: rgba(245,158,11,.13); color: #fbbf24; border-color: rgba(245,158,11,.45); box-shadow: 0 0 22px rgba(245,158,11,.12); }
+  .zone-merah  { background: rgba(244,63,94,.13);  color: #fb7185; border-color: rgba(244,63,94,.45);  box-shadow: 0 0 22px rgba(244,63,94,.12); }
+  .zone-menunggu { background: rgba(100,116,139,.12); color: #94a3b8; border-color: rgba(100,116,139,.35); }
+
+  .chip { display:inline-flex; align-items:center; gap:.35rem; padding:.25rem .6rem; border-radius:9999px; font-size:.68rem; font-weight:700; letter-spacing:.02em; }
+  .sev-Normal       { background: rgba(16,185,129,.15); color:#34d399; border:1px solid rgba(16,185,129,.4); }
+  .sev-Ringan       { background: rgba(56,189,248,.15); color:#38bdf8; border:1px solid rgba(56,189,248,.4); }
+  .sev-Sedang       { background: rgba(245,158,11,.15); color:#fbbf24; border:1px solid rgba(245,158,11,.4); }
+  .sev-Berat        { background: rgba(244,63,94,.15);  color:#fb7185; border:1px solid rgba(244,63,94,.4); }
+  .sev-Sangat-Berat { background: rgba(190,18,60,.2);   color:#fda4af; border:1px solid rgba(190,18,60,.5); }
+
+  .dot { width: 2.25rem; height: 2.25rem; border-radius: 9999px; display:grid; place-items:center; font-size:.75rem; font-weight:700; border:1px solid #334155; color:#64748b; background:#0f172a; transition: all .25s ease; }
+  .dot.on { background: rgba(34,211,238,.15); border-color: rgba(34,211,238,.6); color:#22d3ee; box-shadow: 0 0 14px rgba(34,211,238,.25); }
+
+  .skeleton { background: linear-gradient(90deg,#1e293b 25%,#293548 37%,#1e293b 63%); background-size: 400% 100%; animation: shimmer 1.4s infinite; border-radius: .5rem; }
+  @keyframes shimmer { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
+
+  ::-webkit-scrollbar { width: 9px; height: 9px; }
+  ::-webkit-scrollbar-track { background: #0f172a; }
+  ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 9999px; }
+  ::-webkit-scrollbar-thumb:hover { background: #334155; }
+</style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col selection:bg-cyan-500 selection:text-white">
+<body class="bg-slate-950 text-slate-100 min-h-screen selection:bg-cyan-500 selection:text-slate-900">
 
-    <!-- MODAL FORM PASIEN -->
-    <div id="patient-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm">
-        <div class="bg-slate-900 border border-slate-700 rounded-2xl p-6 w-11/12 max-w-md shadow-2xl transition-all">
-            <h2 class="text-xl font-bold text-cyan-400 mb-4 border-b border-slate-700 pb-2">Data Pasien Baru</h2>
-            <p class="text-xs text-slate-400 mb-4">Masukkan data pasien untuk memulai sesi pengujian baru.</p>
-            <div class="space-y-4">
-                <div>
-                    <label class="block text-xs font-semibold text-slate-300 mb-1">Usia (Tahun)</label>
-                    <input type="number" id="input-usia" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-cyan-500" placeholder="Contoh: 22">
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold text-slate-300 mb-1">Tinggi Badan (cm)</label>
-                    <input type="number" id="input-tb" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-cyan-500" placeholder="Contoh: 170">
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold text-slate-300 mb-1">Berat Badan (kg) - Opsional</label>
-                    <input type="number" id="input-bb" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-cyan-500" placeholder="Contoh: 65">
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold text-slate-300 mb-1">Jenis Kelamin</label>
-                    <select id="input-gender" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-cyan-500">
-                        <option value="Pria">Pria</option>
-                        <option value="Wanita">Wanita</option>
-                    </select>
-                </div>
-                <button onclick="simpanProfilPasien()" class="w-full mt-4 bg-cyan-500 hover:bg-cyan-600 text-slate-900 font-bold py-2.5 rounded-xl transition-all shadow-lg shadow-cyan-500/30">
-                    Mulai Sesi
-                </button>
-            </div>
+<!-- ══════════════ MODAL PASIEN ══════════════ -->
+<div id="modal-pasien" class="modal-mask fixed inset-0 z-50 items-center justify-center bg-slate-950/85 backdrop-blur-sm p-4">
+  <div class="bg-slate-900 border border-slate-700/80 rounded-2xl p-6 w-full max-w-md shadow-2xl">
+    <div class="flex items-start justify-between mb-1">
+      <h2 class="text-lg font-bold text-cyan-400">Data Pasien</h2>
+      <button onclick="tutupModal()" id="btn-tutup-modal" class="text-slate-500 hover:text-slate-300 text-xl leading-none">&times;</button>
+    </div>
+    <p class="text-xs text-slate-400 mb-5">Data ini dipakai untuk menghitung nilai prediksi PEF dan konteks diagnosa AI.</p>
+
+    <form id="form-pasien" class="space-y-3.5" onsubmit="buatSesi(event)">
+      <div>
+        <label class="block text-[11px] font-semibold text-slate-300 mb-1">Nama Pasien <span class="text-rose-400">*</span></label>
+        <input required id="in-nama" maxlength="120" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500" placeholder="Contoh: Ahmad Dafanda">
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-300 mb-1">Usia (tahun) <span class="text-rose-400">*</span></label>
+          <input required type="number" id="in-usia" min="1" max="120" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500" placeholder="22">
         </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-300 mb-1">Jenis Kelamin <span class="text-rose-400">*</span></label>
+          <select id="in-gender" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500">
+            <option value="L">Laki-laki</option>
+            <option value="P">Perempuan</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-300 mb-1">Tinggi (cm) <span class="text-rose-400">*</span></label>
+          <input required type="number" id="in-tinggi" min="80" max="230" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500" placeholder="170">
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-300 mb-1">Berat (kg)</label>
+          <input type="number" id="in-berat" min="10" max="300" step="0.1" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500" placeholder="65">
+        </div>
+      </div>
+
+      <div class="bg-slate-800/40 border border-slate-700/60 rounded-xl px-3 py-2.5">
+        <p class="text-[11px] text-slate-400">PEF prediksi dihitung otomatis setelah data disimpan.</p>
+        <div class="flex items-center justify-between gap-2 mt-1.5 pt-1.5 border-t border-slate-700/60">
+          <span id="modal-ai-status" class="text-[10px] text-slate-500">Cek koneksi AI (opsional)</span>
+          <button type="button" id="btn-tes-ai-modal" onclick="tesAI('modal')" class="text-[10px] font-bold text-violet-300 hover:text-violet-200 transition">
+            Tes AI →
+          </button>
+        </div>
+      </div>
+
+      <p id="modal-error" class="text-[11px] text-rose-400 hidden"></p>
+
+      <button type="submit" id="btn-submit-pasien" class="w-full mt-2 bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold py-2.5 rounded-xl transition-all shadow-lg shadow-cyan-500/25">
+        Mulai Sesi Pengujian
+      </button>
+    </form>
+  </div>
+</div>
+
+<!-- ══════════════ APLIKASI ══════════════ -->
+<div class="max-w-7xl mx-auto px-4 py-6 w-full flex flex-col gap-5">
+
+  <!-- Header -->
+  <header class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-slate-900/70 backdrop-blur border border-slate-800 rounded-2xl px-5 py-4">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500 to-emerald-500 grid place-items-center font-extrabold text-slate-950">S</div>
+      <div>
+        <h1 class="text-lg font-extrabold bg-gradient-to-r from-cyan-400 to-emerald-400 bg-clip-text text-transparent leading-tight">Smart Spirometry</h1>
+        <p class="text-[11px] text-slate-400">Pemantauan Fungsi Paru Real-Time + Diagnosa AI</p>
+      </div>
     </div>
 
-    <!-- MAIN DASHBOARD -->
-    <div class="max-w-7xl mx-auto px-4 py-6 w-full flex-grow flex flex-col space-y-6">
-        
-        <!-- Header -->
-        <header class="flex flex-col md:flex-row justify-between items-center bg-slate-900/80 backdrop-blur-md p-6 rounded-2xl border border-slate-800 shadow-xl">
-            <div class="mb-4 md:mb-0">
-                <h1 class="text-2xl font-bold bg-gradient-to-r from-cyan-400 to-emerald-400 bg-clip-text text-transparent">Smart Spirometry IoT</h1>
-                <p class="text-xs text-slate-400 mt-1">Sistem Pemantauan Fungsi Paru Real-Time</p>
-            </div>
-            <div class="flex flex-wrap gap-3 justify-center">
-                <button onclick="bukaModal()" class="px-4 py-2 text-xs font-semibold rounded-xl bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 hover:bg-cyan-500/20 transition-all">
-                    👤 Edit Pasien
-                </button>
-                <button onclick="resetData()" class="px-4 py-2 text-xs font-semibold rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/30 hover:bg-rose-500/20 transition-all">
-                    🔄 Reset Data
-                </button>
-                <button onclick="akhiriSesi()" class="px-4 py-2 text-xs font-semibold rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/30 hover:bg-amber-500/20 transition-all shadow-md">
-                    🚪 Akhiri Sesi
-                </button>
-            </div>
-        </header>
+    <div class="flex flex-wrap items-center gap-2">
+      <span id="pill-ai" class="chip bg-slate-800 text-slate-400 border border-slate-700">AI: memuat…</span>
+      <span id="pill-device" class="chip bg-slate-800 text-slate-400 border border-slate-700">Device: —</span>
+      <button onclick="bukaModal()" class="px-3 py-2 text-[11px] font-semibold rounded-xl bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 hover:bg-cyan-500/20 transition">+ Pasien Baru</button>
+      <button onclick="resetSesi()" class="px-3 py-2 text-[11px] font-semibold rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/30 hover:bg-rose-500/20 transition">Reset Data</button>
+      <button onclick="akhiriSesi()" class="px-3 py-2 text-[11px] font-semibold rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/30 hover:bg-amber-500/20 transition">Akhiri Sesi</button>
+    </div>
+  </header>
 
-        <!-- Grid -->
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            
-            <!-- KIRI: Info Panel -->
-            <div class="flex flex-col space-y-6">
-                <!-- Card PEF -->
-                <div class="bg-slate-900/80 p-6 rounded-2xl border border-slate-800 shadow-xl relative overflow-hidden flex-grow">
-                    <h2 class="text-sm font-semibold text-slate-400 uppercase tracking-wider mb-2">Peak Flow (PEF)</h2>
-                    <div class="flex items-baseline space-x-2 my-4">
-                        <span id="pressure-value" class="text-6xl font-extrabold text-white tracking-tight">0</span>
-                        <span class="text-lg font-medium text-cyan-400">L/min</span>
-                    </div>
-                    
-                    <div id="medical-prediction" class="mb-4 text-xs font-medium text-slate-300 hidden">
-                        Target Normal (Knudson): <span id="target-value" class="font-bold text-cyan-400">0</span> L/min <br>
-                        Persentase Capaian: <span id="percentage-value" class="font-bold text-yellow-400">0%</span>
-                    </div>
+  <!-- Grid utama -->
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
 
-                    <div id="zone-badge" class="w-full text-center py-3.5 rounded-xl font-bold text-sm bg-slate-800 text-slate-400 border border-slate-700 transition-all duration-300">
-                        Menunggu Data...
-                    </div>
-                </div>
-
-                <!-- Card Pasien -->
-                <div class="bg-slate-900/80 p-6 rounded-2xl border border-slate-800 shadow-xl">
-                    <h3 class="text-sm font-semibold text-slate-300 mb-4 flex items-center gap-2">
-                        <span>📋</span> Data Pasien Aktif
-                    </h3>
-                    <div id="patient-info-display" class="text-xs text-slate-400">
-                        Memulai sesi baru...
-                    </div>
-                </div>
-            </div>
-
-            <!-- KANAN: Chart -->
-            <div class="lg:col-span-2 flex flex-col">
-                <div class="bg-slate-900/80 p-6 rounded-2xl border border-slate-800 shadow-xl flex-grow flex flex-col">
-                    <h3 class="text-sm font-semibold text-slate-300 mb-4">Grafik Aliran Napas</h3>
-                    <div class="flex-grow relative w-full min-h-[250px]">
-                        <canvas id="liveChart"></canvas>
-                    </div>
-                </div>
-            </div>
+    <!-- Kolom kiri -->
+    <div class="flex flex-col gap-5">
+      <!-- Kartu PEF -->
+      <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-5">
+        <div class="flex items-center justify-between mb-1">
+          <h2 class="text-[11px] font-bold text-slate-400 uppercase tracking-widest">Peak Flow (PEF)</h2>
+          <span class="text-[10px] text-slate-500">L/min</span>
+        </div>
+        <div class="flex items-baseline gap-2 my-2">
+          <span id="pef-value" class="text-6xl font-extrabold text-white tracking-tighter">0</span>
+          <span class="text-sm font-semibold text-cyan-400">L/min</span>
         </div>
 
-        <!-- Tabel Riwayat -->
-        <div class="bg-slate-900/80 p-6 rounded-2xl border border-slate-800 shadow-xl w-full">
-            <h3 class="text-sm font-semibold text-slate-300 mb-4">Riwayat Pengujian Terakhir (Sesi Ini)</h3>
-            <div class="overflow-x-auto">
-                <table class="w-full text-left text-xs text-slate-300">
-                    <thead class="bg-slate-800/60 text-slate-400 uppercase border-b border-slate-700/50">
-                        <tr>
-                            <th class="py-3 px-4 rounded-l-xl">Waktu</th>
-                            <th class="py-3 px-4">Profil Pasien</th>
-                            <th class="py-3 px-4">Peak Flow</th>
-                            <th class="py-3 px-4">% Target</th>
-                            <th class="py-3 px-4 rounded-r-xl">Status Zona</th>
-                        </tr>
-                    </thead>
-                    <tbody id="history-table-body" class="divide-y divide-slate-800/50">
-                    </tbody>
-                </table>
-            </div>
+        <div class="grid grid-cols-2 gap-2 mb-3">
+          <div class="bg-slate-800/50 border border-slate-700/60 rounded-lg px-2.5 py-2">
+            <p class="text-[10px] text-slate-500">Target Prediksi</p>
+            <p id="target-value" class="text-sm font-bold text-cyan-400">—</p>
+          </div>
+          <div class="bg-slate-800/50 border border-slate-700/60 rounded-lg px-2.5 py-2">
+            <p class="text-[10px] text-slate-500">Capaian</p>
+            <p id="pct-value" class="text-sm font-bold text-slate-300">—</p>
+          </div>
         </div>
-        
+
+        <div id="zone-badge" class="zone zone-menunggu w-full text-center py-3 rounded-xl font-bold text-[13px]">
+          Menunggu Data…
+        </div>
+      </div>
+
+      <!-- Progres tiupan -->
+      <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-[11px] font-bold text-slate-400 uppercase tracking-widest">Progres Tiupan</h3>
+          <span id="attempt-label" class="text-[11px] font-bold text-cyan-400">0/3</span>
+        </div>
+        <div id="attempt-dots" class="flex items-center justify-center gap-3"></div>
+        <p id="attempt-hint" class="text-[11px] text-slate-500 text-center mt-3 leading-relaxed">
+          Menunggu data dari alat…
+        </p>
+        <button id="btn-simulasi" onclick="simulasiTiupan()" class="hidden w-full mt-3 text-[11px] font-semibold py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+          Simulasi 3 Tiupan (tanpa alat)
+        </button>
+      </div>
+
+      <!-- Data pasien -->
+      <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-5">
+        <h3 class="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-3">Pasien Aktif</h3>
+        <div id="patient-info" class="text-xs text-slate-500">Belum ada sesi.</div>
+      </div>
     </div>
 
-    <script>
-        let profilAktif = { isSet: false, usia: 0, tb: 0, bb: 0, gender: '', targetNormal: 0 };
-        const modal = document.getElementById('patient-modal');
-        
-        function bukaModal() { modal.classList.add('modal-active'); }
-        function tutupModal() { modal.classList.remove('modal-active'); }
-        window.onload = () => { bukaModal(); };
+    <!-- Kolom kanan -->
+    <div class="lg:col-span-2 flex flex-col gap-5">
+      <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-5 flex-grow flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-[11px] font-bold text-slate-400 uppercase tracking-widest">Grafik PEF per Tiupan</h3>
+          <span class="text-[10px] text-slate-500">garis putus-putus = target</span>
+        </div>
+        <div class="relative w-full min-h-[260px] flex-grow">
+          <canvas id="chart-pef"></canvas>
+        </div>
+      </div>
 
-        function simpanProfilPasien() {
-            const usia = parseFloat(document.getElementById('input-usia').value);
-            const tb = parseFloat(document.getElementById('input-tb').value);
-            const bb = document.getElementById('input-bb').value; 
-            const gender = document.getElementById('input-gender').value;
+      <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-5">
+        <h3 class="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-3">Riwayat Tiupan Sesi Ini</h3>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="text-slate-500 uppercase text-[10px] border-b border-slate-800">
+              <tr>
+                <th class="py-2 pr-3 font-semibold">Tiupan</th>
+                <th class="py-2 px-3 font-semibold">Waktu</th>
+                <th class="py-2 px-3 font-semibold">PEF</th>
+                <th class="py-2 px-3 font-semibold">% Target</th>
+                <th class="py-2 pl-3 font-semibold">Zona</th>
+              </tr>
+            </thead>
+            <tbody id="tabel-riwayat" class="divide-y divide-slate-800/60"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
 
-            if(!usia || !tb) {
-                alert("Usia dan Tinggi Badan wajib diisi!");
-                return;
-            }
+  <!-- ══════════════ KARTU DIAGNOSA AI ══════════════ -->
+  <section class="bg-slate-900/70 border border-slate-800 rounded-2xl p-5">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-violet-500 to-cyan-500 grid place-items-center text-sm">🧠</div>
+        <div>
+          <h3 class="text-sm font-bold text-white leading-tight">Diagnosa AI</h3>
+          <p class="text-[10px] text-slate-500">Otomatis dijalankan setelah tiupan minimum terpenuhi</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="tes-ai-hasil" class="text-[10px] font-semibold"></span>
+        <button id="btn-tes-ai" onclick="tesAI()" class="px-3 py-1.5 text-[11px] font-semibold rounded-lg bg-violet-500/10 hover:bg-violet-500/20 text-violet-300 border border-violet-500/30 transition">
+          Tes Koneksi AI
+        </button>
+        <button id="btn-ulang-diagnosa" onclick="ulangDiagnosa()" class="hidden px-3 py-1.5 text-[11px] font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+          Analisa Ulang
+        </button>
+      </div>
+    </div>
 
-            profilAktif = { usia, tb, bb, gender, isSet: true };
+    <div id="diagnosa-body"></div>
+  </section>
 
-            let prediksi = (gender === "Pria") 
-                ? (0.06 * tb) - (0.022 * usia) - 4.21 
-                : (0.052 * tb) - (0.022 * usia) - 3.87;
-            
-            profilAktif.targetNormal = (prediksi * 100).toFixed(1); 
+  <footer class="text-center text-[10px] text-slate-600 py-2">
+    Smart Spirometry v2 · Sistem ini bukan pengganti diagnosis medis
+  </footer>
+</div>
 
-            document.getElementById('patient-info-display').innerHTML = `
-                <div class="grid grid-cols-2 gap-3 mt-2">
-                    <div class="bg-slate-800/50 p-2.5 rounded-lg border border-slate-700/50">Usia: <strong class="text-white">${usia} Thn</strong></div>
-                    <div class="bg-slate-800/50 p-2.5 rounded-lg border border-slate-700/50">Gender: <strong class="text-white">${gender}</strong></div>
-                    <div class="bg-slate-800/50 p-2.5 rounded-lg border border-slate-700/50">Tinggi: <strong class="text-white">${tb} cm</strong></div>
-                    <div class="bg-slate-800/50 p-2.5 rounded-lg border border-slate-700/50">Berat: <strong class="text-white">${bb ? bb+' kg' : '-'}</strong></div>
-                </div>
-            `;
-            
-            document.getElementById('medical-prediction').classList.remove('hidden');
-            document.getElementById('target-value').innerText = profilAktif.targetNormal;
-            tutupModal();
+<script>
+'use strict';
+
+const REQUIRED_DEFAULT = 3;
+const state = {
+  sessionId: null,
+  data: null,
+  required: REQUIRED_DEFAULT,
+  ai: null,
+  allowSimulate: false,
+  timer: null,
+  busy: false,
+};
+
+const el = (id) => document.getElementById(id);
+
+/* ───────────────── Modal ───────────────── */
+
+function bukaModal() {
+  el('modal-pasien').classList.add('open');
+  el('btn-tutup-modal').classList.toggle('hidden', !state.sessionId);
+  setTimeout(() => el('in-nama').focus(), 60);
+}
+
+function tutupModal() {
+  if (!state.sessionId) return; // sesi pertama wajib diisi
+  el('modal-pasien').classList.remove('open');
+}
+
+/* ───────────────── API ───────────────── */
+
+async function api(url, options) {
+  const res = await fetch(url, options);
+  const text = await res.text();
+  let body = null;
+  try { body = text ? JSON.parse(text) : null; } catch { body = { error: text }; }
+  if (!res.ok) throw new Error((body && body.error) || `HTTP ${res.status}`);
+  return body;
+}
+
+/* ───────────────── Boot ───────────────── */
+
+async function boot() {
+  try {
+    const health = await api('/api/health');
+    state.ai = health.ai;
+    state.required = health.session.attemptsRequired || REQUIRED_DEFAULT;
+    state.allowSimulate = Boolean(health.allowSimulate);
+
+    const pill = el('pill-ai');
+    if (health.ai.enabled) {
+      pill.textContent = `AI: ${health.ai.model}`;
+      pill.className = 'chip bg-violet-500/15 text-violet-300 border border-violet-500/40';
+    } else {
+      pill.textContent = 'AI: mode aturan';
+      pill.className = 'chip bg-amber-500/15 text-amber-300 border border-amber-500/40';
+    }
+    if (state.allowSimulate) el('btn-simulasi').classList.remove('hidden');
+  } catch (err) {
+    console.error(err);
+    el('pill-ai').textContent = 'AI: offline';
+  }
+
+  renderDots(0);
+
+  try {
+    const active = await api('/api/session/active');
+    adoptSession(active);
+  } catch {
+    bukaModal();
+  }
+}
+
+function adoptSession(payload) {
+  state.sessionId = payload.session.id;
+  state.required = payload.attemptsRequired || state.required;
+  el('modal-pasien').classList.remove('open');
+  render(payload);
+  startPolling();
+}
+
+/* ───────────────── Buat sesi ───────────────── */
+
+async function buatSesi(event) {
+  event.preventDefault();
+  const btn = el('btn-submit-pasien');
+  const errBox = el('modal-error');
+  errBox.classList.add('hidden');
+
+  const body = {
+    name: el('in-nama').value.trim(),
+    age: Number(el('in-usia').value),
+    heightCm: Number(el('in-tinggi').value),
+    weightKg: el('in-berat').value ? Number(el('in-berat').value) : null,
+    gender: el('in-gender').value,
+  };
+
+  btn.disabled = true;
+  btn.textContent = 'Menyimpan…';
+
+  try {
+    const payload = await api('/api/sessions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    el('form-pasien').reset();
+    adoptSession(payload);
+  } catch (err) {
+    errBox.textContent = err.message;
+    errBox.classList.remove('hidden');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Mulai Sesi Pengujian';
+  }
+}
+
+/* ───────────────── Polling ───────────────── */
+
+function startPolling() {
+  if (state.timer) clearInterval(state.timer);
+  state.timer = setInterval(refresh, 1500);
+}
+
+async function refresh() {
+  if (!state.sessionId) return;
+  try {
+    render(await api(`/api/session/${state.sessionId}/state`));
+  } catch (err) {
+    console.error('poll', err.message);
+  }
+}
+
+/* ───────────────── Render ───────────────── */
+
+function zoneClass(key) {
+  return { hijau: 'zone-hijau', kuning: 'zone-kuning', merah: 'zone-merah' }[key] || 'zone-menunggu';
+}
+
+function render(data) {
+  state.data = data;
+  state.required = data.attemptsRequired || state.required;
+  const s = data.session;
+
+  el('pill-device').textContent = `Device: ${s.deviceId}`;
+
+  el('pef-value').textContent = s.pefBest || 0;
+  el('target-value').textContent = s.targetPef ? `${s.targetPef} L/min` : '—';
+
+  const pctEl = el('pct-value');
+  if (s.pct > 0) {
+    pctEl.textContent = `${s.pct}%`;
+    pctEl.className = 'text-sm font-bold ' + (s.pct >= 80 ? 'text-emerald-400' : s.pct >= 50 ? 'text-amber-400' : 'text-rose-400');
+  } else {
+    pctEl.textContent = '—';
+    pctEl.className = 'text-sm font-bold text-slate-300';
+  }
+
+  const badge = el('zone-badge');
+  badge.className = `zone ${zoneClass(s.zoneKey)} w-full text-center py-3 rounded-xl font-bold text-[13px]`;
+  badge.textContent = s.attemptCount > 0 ? s.zoneLabel : 'Menunggu Data…';
+
+  renderDots(s.attemptCount);
+  renderPatient(s);
+  renderTable(data.attempts);
+  renderChart(data.attempts, s.targetPef);
+  renderDiagnosis(data);
+
+  el('btn-ulang-diagnosa').classList.toggle('hidden', !(s.attemptCount >= state.required && data.diagnosis));
+}
+
+function renderDots(count) {
+  const required = state.required;
+  let html = '';
+  for (let i = 1; i <= required; i++) {
+    html += `<div class="${i <= count ? 'dot on' : 'dot'}">${i <= count ? '✓' : i}</div>`;
+    if (i < required) html += `<div class="w-6 h-px ${i < count ? 'bg-cyan-500/60' : 'bg-slate-700'}"></div>`;
+  }
+  el('attempt-dots').innerHTML = html;
+  el('attempt-label').textContent = `${Math.min(count, required)}/${required}`;
+
+  const hint = el('attempt-hint');
+  if (count >= required) {
+    hint.innerHTML = '<span class="text-emerald-400 font-semibold">Tiupan minimum terpenuhi.</span> Diagnosa AI dijalankan otomatis.';
+  } else {
+    hint.textContent = `Lakukan ${required - count} tiupan lagi untuk memicu diagnosa AI.`;
+  }
+}
+
+function renderPatient(s) {
+  const p = s.patient;
+  const box = el('patient-info');
+  if (!p) {
+    box.innerHTML = '<span class="text-slate-500">Belum ada sesi.</span>';
+    return;
+  }
+  const item = (label, value) => `
+    <div class="bg-slate-800/50 border border-slate-700/50 rounded-lg px-2.5 py-2">
+      <p class="text-[10px] text-slate-500">${label}</p>
+      <p class="text-xs font-semibold text-white truncate">${value}</p>
+    </div>`;
+  box.innerHTML = `
+    <div class="mb-2.5">
+      <p class="text-[10px] text-slate-500">Nama</p>
+      <p class="text-sm font-bold text-white">${escapeHtml(p.name)}</p>
+    </div>
+    <div class="grid grid-cols-2 gap-2">
+      ${item('Usia', p.age + ' thn')}
+      ${item('Gender', p.gender === 'P' ? 'Perempuan' : 'Laki-laki')}
+      ${item('Tinggi', p.heightCm + ' cm')}
+      ${item('Berat', p.weightKg ? p.weightKg + ' kg' : '—')}
+    </div>
+    <p class="text-[10px] text-slate-500 mt-2.5">Sesi #${s.id} · mulai ${fmtTime(s.createdAt)}</p>`;
+}
+
+function renderTable(attempts) {
+  const tbody = el('tabel-riwayat');
+  if (!attempts.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="text-center py-5 text-slate-600">Belum ada data pada sesi ini.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = attempts
+    .map((a) => {
+      const cls = zoneClass(a.zoneKey);
+      return `<tr class="hover:bg-slate-800/30 transition-colors">
+        <td class="py-2.5 pr-3 font-bold text-slate-300">#${a.attemptNo}</td>
+        <td class="py-2.5 px-3 font-mono text-[11px] text-slate-500">${fmtTime(a.at)}</td>
+        <td class="py-2.5 px-3 font-bold text-white">${a.pressure} <span class="text-[10px] font-normal text-slate-500">L/min</span></td>
+        <td class="py-2.5 px-3 font-semibold ${a.pct >= 80 ? 'text-emerald-400' : a.pct >= 50 ? 'text-amber-400' : 'text-rose-400'}">${a.pct}%</td>
+        <td class="py-2.5 pl-3"><span class="zone ${cls} px-2 py-0.5 rounded-md text-[10px] font-bold">${a.zone}</span></td>
+      </tr>`;
+    })
+    .join('');
+}
+
+/* ───────────────── Chart ───────────────── */
+
+let chart = null;
+
+function initChart() {
+  chart = new Chart(el('chart-pef').getContext('2d'), {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [
+        {
+          label: 'PEF',
+          data: [],
+          borderColor: '#22d3ee',
+          backgroundColor: 'rgba(34,211,238,0.10)',
+          borderWidth: 2.5,
+          fill: true,
+          tension: 0.3,
+          pointRadius: 5,
+          pointBackgroundColor: '#22d3ee',
+          pointBorderColor: '#0f172a',
+          pointBorderWidth: 2,
+        },
+        {
+          label: 'Target',
+          data: [],
+          borderColor: 'rgba(16,185,129,0.7)',
+          borderDash: [6, 5],
+          borderWidth: 1.5,
+          pointRadius: 0,
+          fill: false,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 350 },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#0f172a',
+          borderColor: '#334155',
+          borderWidth: 1,
+          titleColor: '#e2e8f0',
+          bodyColor: '#94a3b8',
+          callbacks: { label: (c) => ` ${c.dataset.label}: ${c.parsed.y} L/min` },
+        },
+      },
+      scales: {
+        x: { ticks: { color: '#64748b', font: { size: 11 } }, grid: { color: 'rgba(30,41,59,0.6)' } },
+        y: {
+          beginAtZero: true,
+          ticks: { color: '#64748b', font: { size: 11 } },
+          grid: { color: 'rgba(30,41,59,0.6)' },
+        },
+      },
+    },
+  });
+}
+
+function renderChart(attempts, target) {
+  if (!chart) return;
+  chart.data.labels = attempts.map((a) => `Tiupan ${a.attemptNo}`);
+  chart.data.datasets[0].data = attempts.map((a) => a.pressure);
+  chart.data.datasets[1].data = attempts.map(() => target || 0);
+
+  const max = Math.max(target || 0, ...attempts.map((a) => a.pressure), 300);
+  chart.options.scales.y.suggestedMax = Math.ceil((max * 1.15) / 50) * 50;
+  chart.update();
+}
+
+/* ───────────────── Diagnosa ───────────────── */
+
+const SEV_CLASS = {
+  Normal: 'sev-Normal',
+  Ringan: 'sev-Ringan',
+  Sedang: 'sev-Sedang',
+  Berat: 'sev-Berat',
+  'Sangat Berat': 'sev-Sangat-Berat',
+};
+
+function renderDiagnosis(data) {
+  const box = el('diagnosa-body');
+  const s = data.session;
+  const diag = data.diagnosis;
+
+  if (s.diagnosisStatus === 'pending') {
+    box.innerHTML = `
+      <div class="flex items-start gap-3">
+        <div class="mt-1 w-4 h-4 rounded-full border-2 border-violet-400 border-t-transparent animate-spin"></div>
+        <div class="flex-1">
+          <p class="text-xs font-semibold text-violet-300">AI sedang menganalisis hasil pemeriksaan…</p>
+          <div class="mt-3 space-y-2">
+            <div class="skeleton h-3 w-3/4"></div>
+            <div class="skeleton h-3 w-full"></div>
+            <div class="skeleton h-3 w-2/3"></div>
+          </div>
+        </div>
+      </div>`;
+    return;
+  }
+
+  if (s.diagnosisStatus === 'error') {
+    box.innerHTML = `
+      <div class="bg-rose-500/10 border border-rose-500/30 rounded-xl p-3">
+        <p class="text-xs font-semibold text-rose-300">Diagnosa gagal dijalankan.</p>
+        <p class="text-[11px] text-rose-400/80 mt-1">${escapeHtml(s.diagnosisError || 'Kesalahan tidak diketahui')}</p>
+      </div>`;
+    return;
+  }
+
+  if (!diag) {
+    const left = Math.max(0, state.required - s.attemptCount);
+    box.innerHTML = `
+      <div class="border border-dashed border-slate-700 rounded-xl p-6 text-center">
+        <p class="text-xs text-slate-400">Belum ada diagnosa.</p>
+        <p class="text-[11px] text-slate-600 mt-1">Selesaikan ${left} tiupan lagi — diagnosa muncul otomatis setelah ${state.required} tiupan.</p>
+      </div>`;
+    return;
+  }
+
+  const sevClass = SEV_CLASS[diag.severity] || 'sev-Sedang';
+  const list = (items, marker) =>
+    items && items.length
+      ? `<ul class="space-y-1.5">${items
+          .map(
+            (t) =>
+              `<li class="flex gap-2 text-[11.5px] text-slate-300 leading-relaxed"><span class="text-slate-600 shrink-0">${marker}</span><span>${escapeHtml(t)}</span></li>`
+          )
+          .join('')}</ul>`
+      : '<p class="text-[11px] text-slate-600">—</p>';
+
+  box.innerHTML = `
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div class="lg:col-span-2 space-y-4">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="chip ${sevClass}">${escapeHtml(diag.severity)}</span>
+          <span class="chip bg-slate-800 text-slate-400 border border-slate-700">${escapeHtml(s.zoneLabel || '')}</span>
+          <span class="text-[10px] text-slate-500">keyakinan ${diag.confidence}%</span>
+        </div>
+
+        <p class="text-[13px] text-slate-200 leading-relaxed">${escapeHtml(diag.summary)}</p>
+
+        <div>
+          <h4 class="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">Temuan</h4>
+          ${list(diag.findings, '•')}
+        </div>
+
+        <div>
+          <h4 class="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">Rekomendasi</h4>
+          ${list(diag.recommendation, '→')}
+        </div>
+      </div>
+
+      <div class="space-y-3">
+        <div class="bg-slate-800/40 border border-slate-700/60 rounded-xl p-3">
+          <h4 class="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">Ringkasan Angka</h4>
+          <dl class="space-y-1.5 text-[10.5px]">
+            <div class="flex justify-between gap-2"><dt class="text-slate-500">PEF terbaik</dt><dd class="text-slate-200 font-semibold">${s.pefBest} L/min</dd></div>
+            <div class="flex justify-between gap-2"><dt class="text-slate-500">Prediksi</dt><dd class="text-slate-200 font-semibold">${s.targetPef} L/min</dd></div>
+            <div class="flex justify-between gap-2"><dt class="text-slate-500">Capaian</dt><dd class="text-slate-200 font-semibold">${s.pct}%</dd></div>
+            <div class="flex justify-between gap-2"><dt class="text-slate-500">Jumlah tiupan</dt><dd class="text-slate-200 font-semibold">${s.attemptCount}</dd></div>
+          </dl>
+        </div>
+        ${
+          diag.red_flags && diag.red_flags.length
+            ? `<div class="bg-rose-500/10 border border-rose-500/30 rounded-xl p-3">
+                 <h4 class="text-[10px] font-bold uppercase tracking-widest text-rose-300 mb-2">Tanda Bahaya</h4>
+                 ${list(diag.red_flags, '!')}
+               </div>`
+            : ''
         }
-
-        const ctx = document.getElementById('liveChart').getContext('2d');
-        const liveChart = new Chart(ctx, {
-            type: 'line',
-            data: {
-                labels: [],
-                datasets: [{
-                    label: 'Laju Aliran (L/min)',
-                    data: [],
-                    borderColor: '#22d3ee',
-                    backgroundColor: 'rgba(34, 211, 238, 0.08)',
-                    borderWidth: 2.5, fill: true, tension: 0.3, pointRadius: 3
-                }]
-            },
-            options: {
-                responsive: true, maintainAspectRatio: false,
-                scales: {
-                    x: { ticks: { color: '#64748b' }, grid: { color: '#1e293b' } },
-                    y: { min: 0, max: 1000, ticks: { color: '#64748b' }, grid: { color: '#1e293b' } }
-                }
-            }
-        });
-
-        function updateUI(status, pressure) {
-            document.getElementById('pressure-value').innerText = pressure;
-            const badge = document.getElementById('zone-badge');
-
-            if(profilAktif.isSet && profilAktif.targetNormal > 0) {
-                let pct = ((pressure / profilAktif.targetNormal) * 100).toFixed(1);
-                const pctEl = document.getElementById('percentage-value');
-                pctEl.innerText = pct + '%';
-                pctEl.className = pct >= 80 ? "font-bold text-emerald-400" : (pct >= 60 ? "font-bold text-amber-400" : "font-bold text-rose-400");
-            }
-
-            if (status === 'Zona Merah' || pressure < 500) {
-                badge.className = "w-full text-center py-3.5 rounded-xl font-bold text-sm bg-rose-500/15 text-rose-400 border border-rose-500/40 shadow-[0_0_15px_rgba(244,63,94,0.15)]";
-                badge.innerText = "🔴 ZONA MERAH (Rendah)";
-            } else if (status === 'Zona Kuning' || (pressure >= 500 && pressure < 800)) {
-                badge.className = "w-full text-center py-3.5 rounded-xl font-bold text-sm bg-amber-500/15 text-amber-400 border border-amber-500/40 shadow-[0_0_15px_rgba(245,158,11,0.15)]";
-                badge.innerText = "🟡 ZONA KUNING (Sedang)";
-            } else {
-                badge.className = "w-full text-center py-3.5 rounded-xl font-bold text-sm bg-emerald-500/15 text-emerald-400 border border-emerald-500/40 shadow-[0_0_15px_rgba(16,185,129,0.15)]";
-                badge.innerText = "🟢 ZONA HIJAU (Normal)";
-            }
+        ${
+          diag.mode === 'rule'
+            ? `<div class="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3">
+                 <p class="text-[11px] text-amber-300 font-semibold">Mode aturan (tanpa AI)</p>
+                 <p class="text-[10.5px] text-amber-400/80 mt-1 leading-relaxed">${escapeHtml(diag.note || 'API key AI belum dikonfigurasi.')}</p>
+               </div>`
+            : ''
         }
+        <div class="bg-slate-800/40 border border-slate-700/60 rounded-xl p-3">
+          <h4 class="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">Metadata</h4>
+          <dl class="space-y-1 text-[10.5px]">
+            <div class="flex justify-between gap-2"><dt class="text-slate-500">Provider</dt><dd class="text-slate-300 font-medium">${escapeHtml(diag.provider)}</dd></div>
+            <div class="flex justify-between gap-2"><dt class="text-slate-500">Model</dt><dd class="text-slate-300 font-medium truncate max-w-[140px]">${escapeHtml(diag.model)}</dd></div>
+            <div class="flex justify-between gap-2"><dt class="text-slate-500">Latensi</dt><dd class="text-slate-300 font-medium">${diag.latencyMs || 0} ms</dd></div>
+          </dl>
+        </div>
+      </div>
+    </div>
+    <p class="text-[10px] text-slate-600 mt-4 border-t border-slate-800 pt-3 leading-relaxed">${escapeHtml(diag.disclaimer || '')}</p>`;
+}
 
-        async function fetchLatestData() {
-            try {
-                const res = await fetch('/api/history');
-                const data = await res.json();
-                const tbody = document.getElementById('history-table-body');
-                tbody.innerHTML = '';
+/* ───────────────── Aksi ───────────────── */
 
-                if (data.length === 0) {
-                    tbody.innerHTML = `<tr><td colspan="5" class="text-center py-4 text-slate-500">Belum ada data di sesi ini.</td></tr>`;
-                }
+async function resetSesi() {
+  if (!state.sessionId) return;
+  if (!confirm('Hapus semua tiupan & diagnosa pada sesi ini?')) return;
+  try {
+    render(await api(`/api/session/${state.sessionId}/reset`, { method: 'POST' }));
+  } catch (err) { alert('Gagal reset: ' + err.message); }
+}
 
-                let profilString = profilAktif.isSet 
-                    ? `${profilAktif.usia}Thn, ${profilAktif.gender}, ${profilAktif.tb}cm, ${profilAktif.bb ? profilAktif.bb+'kg' : '-'}` 
-                    : 'Belum diatur';
+async function akhiriSesi() {
+  if (!state.sessionId) return;
+  if (!confirm('Akhiri sesi ini? Data akan ditutup dan Anda diminta membuat sesi pasien baru.')) return;
+  try {
+    await api(`/api/session/${state.sessionId}/complete`, { method: 'POST' });
+    state.sessionId = null;
+    if (state.timer) clearInterval(state.timer);
 
-                data.forEach(item => {
-                    const timeStr = new Date(item.created_at).toLocaleTimeString('id-ID');
-                    let bgStatus = item.zone_status === 'Zona Merah' ? 'bg-rose-500/15 text-rose-400 border border-rose-500/20' : 
-                                  (item.zone_status === 'Zona Kuning' ? 'bg-amber-500/15 text-amber-400 border border-amber-500/20' : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/20');
-                    
-                    let tblPct = profilAktif.isSet ? ((item.pressure / profilAktif.targetNormal) * 100).toFixed(0) + '%' : '-';
+    el('pef-value').textContent = '0';
+    el('target-value').textContent = '—';
+    el('pct-value').textContent = '—';
+    el('patient-info').innerHTML = '<span class="text-slate-500">Belum ada sesi.</span>';
+    el('tabel-riwayat').innerHTML = '';
+    el('diagnosa-body').innerHTML = '<div class="border border-dashed border-slate-700 rounded-xl p-6 text-center text-xs text-slate-500">Sesi selesai.</div>';
+    const badge = el('zone-badge');
+    badge.className = 'zone zone-menunggu w-full text-center py-3 rounded-xl font-bold text-[13px]';
+    badge.textContent = 'Menunggu Data…';
+    renderDots(0);
+    if (chart) { chart.data.labels = []; chart.data.datasets.forEach((d) => (d.data = [])); chart.update(); }
+    bukaModal();
+  } catch (err) { alert('Gagal mengakhiri sesi: ' + err.message); }
+}
 
-                    tbody.innerHTML += `
-                        <tr class="hover:bg-slate-800/30 transition-colors">
-                            <td class="py-3 px-4 font-mono text-slate-400">${timeStr}</td>
-                            <td class="py-3 px-4 text-slate-300 text-[11px]">${profilString}</td>
-                            <td class="py-3 px-4 font-bold text-white">${item.pressure} L/min</td>
-                            <td class="py-3 px-4 text-cyan-300 font-semibold">${tblPct}</td>
-                            <td class="py-3 px-4"><span class="px-2.5 py-1 rounded-lg text-xs font-semibold ${bgStatus}">${item.zone_status}</span></td>
-                        </tr>
-                    `;
-                });
+async function tesAI(scope) {
+  const inModal = scope === 'modal';
+  const btn = el(inModal ? 'btn-tes-ai-modal' : 'btn-tes-ai');
+  const out = el(inModal ? 'modal-ai-status' : 'tes-ai-hasil');
+  const label = btn.textContent;
 
-                if (data.length > 0) {
-                    const latest = data[0];
-                    updateUI(latest.zone_status, latest.pressure);
-                    
-                    const timeLabel = new Date(latest.created_at).toLocaleTimeString('id-ID');
-                    if (liveChart.data.labels.length === 0 || liveChart.data.labels[liveChart.data.labels.length - 1] !== timeLabel) {
-                        if (liveChart.data.labels.length > 15) {
-                            liveChart.data.labels.shift();
-                            liveChart.data.datasets[0].data.shift();
-                        }
-                        liveChart.data.labels.push(timeLabel);
-                        liveChart.data.datasets[0].data.push(latest.pressure);
-                        liveChart.update();
-                    }
-                }
-            } catch (err) { console.error(err); }
-        }
+  btn.disabled = true;
+  btn.textContent = 'Menghubungi…';
+  out.textContent = inModal ? 'Menghubungi AI…' : '';
+  out.className = inModal ? 'text-[10px] text-slate-400' : 'text-[10px] font-semibold';
 
-        async function resetData() {
-            if (confirm("Hapus riwayat pengujian untuk sesi saat ini?")) {
-                try {
-                    const res = await fetch('/api/reset', { method: 'DELETE' });
-                    if (res.ok) {
-                        document.getElementById('pressure-value').innerText = '0';
-                        document.getElementById('history-table-body').innerHTML = '';
-                        liveChart.data.labels = []; liveChart.data.datasets[0].data = []; liveChart.update();
-                    }
-                } catch (e) { alert("Error reset data"); }
-            }
-        }
+  try {
+    const r = await api('/api/ai/test', { method: 'POST' });
+    out.className = inModal
+      ? 'text-[10px] font-semibold text-emerald-400'
+      : 'text-[10px] font-semibold text-emerald-400';
+    out.textContent = `OK · ${r.model} · ${r.latencyMs} ms`;
+  } catch (err) {
+    out.className = 'text-[10px] font-semibold text-rose-400';
+    out.textContent = err.message.slice(0, 80);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = label;
+  }
+}
 
-        async function akhiriSesi() {
-            if (confirm("Akhiri sesi saat ini? Data terbaik pasien akan disimpan ke Database Aiven, kemudian riwayat akan direset.")) {
-                try {
-                    const payload = {
-                        usia: profilAktif.usia,
-                        tb: profilAktif.tb,
-                        bb: profilAktif.bb,
-                        gender: profilAktif.gender
-                    };
+async function ulangDiagnosa() {
+  if (!state.sessionId) return;
+  const btn = el('btn-ulang-diagnosa');
+  btn.disabled = true;
+  btn.textContent = 'Menganalisis…';
+  try {
+    render(await api(`/api/session/${state.sessionId}/diagnose`, { method: 'POST' }));
+  } catch (err) {
+    alert('Gagal: ' + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Analisa Ulang';
+  }
+}
 
-                    const res = await fetch('/api/save-session', { 
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(payload)
-                    });
+async function simulasiTiupan() {
+  if (!state.sessionId || state.busy) return;
+  state.busy = true;
+  const btn = el('btn-simulasi');
+  btn.disabled = true;
+  btn.textContent = 'Mengirim 3 tiupan simulasi…';
+  try {
+    render(await api('/api/simulate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId: state.sessionId }),
+    }));
+  } catch (err) {
+    alert('Simulasi gagal: ' + err.message);
+  } finally {
+    state.busy = false;
+    btn.disabled = false;
+    btn.textContent = 'Simulasi 3 Tiupan (tanpa alat)';
+  }
+}
 
-                    if (res.ok) {
-                        profilAktif = { isSet: false, usia: 0, tb: 0, bb: 0, gender: '', targetNormal: 0 };
-                        
-                        document.getElementById('input-usia').value = '';
-                        document.getElementById('input-tb').value = '';
-                        document.getElementById('input-bb').value = '';
-                        document.getElementById('input-gender').value = 'Pria';
+/* ───────────────── Util ───────────────── */
 
-                        document.getElementById('pressure-value').innerText = '0';
-                        document.getElementById('medical-prediction').classList.add('hidden');
-                        document.getElementById('patient-info-display').innerHTML = 'Memulai sesi baru...';
-                        document.getElementById('history-table-body').innerHTML = '';
-                        
-                        const badge = document.getElementById('zone-badge');
-                        badge.className = "w-full text-center py-3.5 rounded-xl font-bold text-sm bg-slate-800 text-slate-400 border border-slate-700 transition-all duration-300";
-                        badge.innerText = "Menunggu Data...";
-                        
-                        liveChart.data.labels = []; 
-                        liveChart.data.datasets[0].data = []; 
-                        liveChart.update();
+function fmtTime(value) {
+  if (!value) return '—';
+  const d = new Date(value);
+  return isNaN(d) ? '—' : d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
 
-                        alert("Sesi berhasil disimpan secara permanen di Database Aiven!");
-                        bukaModal();
-                    }
-                } catch (e) { alert("Error saat mengakhiri sesi"); }
-            }
-        }
+function escapeHtml(str) {
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
 
-        setInterval(fetchLatestData, 2000);
-    </script>
+/* ───────────────── Start ───────────────── */
+
+initChart();
+boot();
+</script>
 </body>
 </html>

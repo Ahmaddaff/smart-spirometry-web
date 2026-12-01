@@ -1,141 +1,406 @@
+'use strict';
+
 const express = require('express');
-const mysql = require('mysql2');
 const cors = require('cors');
-const http = require('http');
 const path = require('path');
-const { Server } = require('socket.io');
+const http = require('http');
+
+const config = require('./src/config');
+const db = require('./src/db');
+const { diagnose, chatCompletion } = require('./src/ai');
+const { predictPef } = require('./src/spirometry');
 
 const app = express();
-const server = http.createServer(app);
-const io = new Server(server, { cors: { origin: "*" } });
-
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '256kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Menggunakan createPool agar koneksi otomatis dikelola di Serverless Vercel
-const db = mysql.createPool({
-    host: process.env.DB_HOST || 'localhost',
-    user: process.env.DB_USER || 'root',
-    password: process.env.DB_PASSWORD || '',
-    database: process.env.DB_NAME || 'defaultdb',
-    port: process.env.DB_PORT ? parseInt(process.env.DB_PORT) : 11614,
-    ssl: process.env.DB_HOST ? { rejectUnauthorized: false } : false,
-    waitForConnections: true,
-    connectionLimit: 10,
-    queueLimit: 0
-});
+// ------------------------------------------------------------------
+// Utilitas
+// ------------------------------------------------------------------
 
-// Otomatisasi Pembuatan Tabel Database Aiven Cloud
-function createTablesAutomatically() {
-    const createPatients = `
-        CREATE TABLE IF NOT EXISTS patients (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            name VARCHAR(100) NOT NULL,
-            age INT NOT NULL,
-            gender ENUM('L', 'P') NOT NULL,
-            height_cm INT NOT NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        );
-    `;
-    const createTestLogs = `
-        CREATE TABLE IF NOT EXISTS test_logs (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            patient_id INT DEFAULT 1,
-            device_id VARCHAR(50) DEFAULT 'SPIRO-01',
-            pressure FLOAT NOT NULL,
-            zone_status VARCHAR(20) NOT NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        );
-    `;
-
-    db.query(createPatients, (err) => {
-        if (err) console.error("Error table patients:", err);
-        db.query(createTestLogs, (err) => {
-            if (err) console.error("Error table test_logs:", err);
-            else console.log("✅ Tabel database siap digunakan!");
-        });
-    });
+function fail(res, status, message, extra) {
+  return res.status(status).json({ error: message, ...(extra || {}) });
 }
-createTablesAutomatically();
 
-// Endpoint Menerima Data Real-Time dari ESP8266 (Sesi Sementara: patient_id = 1)
-app.post('/api/data', (req, res) => {
-    const { device_id, pressure, status } = req.body;
-    const query = 'INSERT INTO test_logs (patient_id, device_id, pressure, zone_status) VALUES (1, ?, ?, ?)';
-    
-    db.query(query, [device_id || 'SPIRO-01', pressure || 0, status || 'Zona Merah'], (err, result) => {
-        if (err) {
-            console.error("Database Insert Error:", err);
-            return res.status(500).json({ error: err.message });
-        }
-        io.emit('newData', { pressure, status, created_at: new Date() });
-        res.json({ message: 'Data sukses disimpan!' });
+function normalizeGender(value) {
+  const v = String(value || '').trim().toLowerCase();
+  if (['p', 'wanita', 'perempuan', 'female', 'f'].includes(v)) return 'P';
+  if (['l', 'pria', 'laki-laki', 'lakilaki', 'male', 'm'].includes(v)) return 'L';
+  return null;
+}
+
+function validatePatient(body) {
+  const name = String(body.name || '').trim();
+  if (name.length < 2) return { error: 'Nama pasien wajib diisi (minimal 2 karakter).' };
+  if (name.length > 120) return { error: 'Nama pasien maksimal 120 karakter.' };
+
+  const age = Number(body.age);
+  if (!Number.isFinite(age) || age < 1 || age > 120) {
+    return { error: 'Usia harus berupa angka antara 1 sampai 120 tahun.' };
+  }
+
+  const heightCm = Number(body.heightCm ?? body.height_cm ?? body.tb);
+  if (!Number.isFinite(heightCm) || heightCm < 80 || heightCm > 230) {
+    return { error: 'Tinggi badan harus antara 80 sampai 230 cm.' };
+  }
+
+  let weightKg = body.weightKg ?? body.weight_kg ?? body.bb;
+  weightKg = weightKg === '' || weightKg == null ? null : Number(weightKg);
+  if (weightKg != null && (!Number.isFinite(weightKg) || weightKg < 10 || weightKg > 300)) {
+    return { error: 'Berat badan harus antara 10 sampai 300 kg (boleh dikosongkan).' };
+  }
+
+  const gender = normalizeGender(body.gender);
+  if (!gender) return { error: 'Jenis kelamin harus L (laki-laki) atau P (perempuan).' };
+
+  return {
+    patient: {
+      name,
+      age: Math.round(age),
+      gender,
+      heightCm: Math.round(heightCm),
+      weightKg: weightKg == null ? null : Math.round(weightKg * 10) / 10,
+    },
+  };
+}
+
+// ------------------------------------------------------------------
+// Diagnosa otomatis
+// ------------------------------------------------------------------
+
+async function runDiagnosis(sessionId) {
+  const claimed = await db.claimDiagnosis(sessionId);
+  if (!claimed) return null;
+
+  try {
+    const state = await db.getSessionState(sessionId);
+    if (!state) throw new Error('Sesi tidak ditemukan');
+
+    const result = await diagnose({
+      patient: state.session.patient,
+      session: state.session,
+      attempts: state.attempts,
     });
+
+    await db.saveDiagnosis(sessionId, result);
+    console.log(
+      `[AI] sesi #${sessionId} -> ${result.severity} (${result.mode}/${result.provider}, ${result.latencyMs} ms)`
+    );
+    return result;
+  } catch (err) {
+    console.error(`[AI] sesi #${sessionId} error:`, err.message);
+    await db.setDiagnosisStatus(sessionId, 'error', err.message);
+    return null;
+  }
+}
+
+/**
+ * Setelah setiap sample masuk, cek apakah jumlah tiupan sudah memenuhi ambang.
+ * Diagnosa dijalankan di latar belakang supaya respons ingest tetap cepat.
+ */
+function maybeTriggerDiagnosis(sessionId, attemptCount) {
+  if (attemptCount < config.session.attemptsRequired) return;
+  setImmediate(() => {
+    runDiagnosis(sessionId).catch((err) => console.error('[AI] trigger gagal:', err.message));
+  });
+}
+
+// ------------------------------------------------------------------
+// Endpoint
+// ------------------------------------------------------------------
+
+app.get('/api/health', async (req, res) => {
+  const dbHealth = await db.health();
+  res.json({
+    ok: dbHealth.ok,
+    db: dbHealth,
+    ai: {
+      enabled: config.ai.enabled,
+      provider: config.ai.provider,
+      label: config.ai.label,
+      model: config.ai.model,
+      keySource: config.ai.keyFrom,
+    },
+    session: config.session,
+    allowSimulate: config.allowSimulate,
+  });
 });
 
-// Endpoint Mengambil Riwayat Tes Sesi Saat Ini
-app.get('/api/history', (req, res) => {
-    const query = 'SELECT * FROM test_logs WHERE patient_id = 1 ORDER BY created_at DESC LIMIT 10';
-    db.query(query, (err, results) => {
-        if (err) return res.status(500).json({ error: err.message });
-        res.json(results);
+// Buat pasien + sesi pengujian baru
+app.post('/api/sessions', async (req, res) => {
+  const { patient, error } = validatePatient(req.body);
+  if (error) return fail(res, 400, error);
+
+  try {
+    const deviceId = String(req.body.deviceId || req.body.device_id || 'SPIRO-01').slice(0, 50);
+    const targetPef = predictPef(patient);
+
+    const sessionId = await db.createSession({ patient, deviceId, targetPef });
+    const state = await db.getSessionState(sessionId);
+
+    console.log(
+      `[SESI] #${sessionId} dibuat untuk ${patient.name} (target ${targetPef} L/min, ${deviceId})`
+    );
+    res.status(201).json({ ...state, attemptsRequired: config.session.attemptsRequired });
+  } catch (err) {
+    console.error('POST /api/sessions:', err);
+    fail(res, 500, err.message);
+  }
+});
+
+// Sesi yang masih aktif (dipakai alat & simulator)
+app.get('/api/session/active', async (req, res) => {
+  try {
+    const row = await db.getActiveSession(req.query.device_id);
+    if (!row) return fail(res, 404, 'Tidak ada sesi aktif.');
+    const state = await db.getSessionState(row.id);
+    res.json({ ...state, attemptsRequired: config.session.attemptsRequired });
+  } catch (err) {
+    fail(res, 500, err.message);
+  }
+});
+
+// Status lengkap satu sesi (dipolling dashboard)
+app.get('/api/session/:id/state', async (req, res) => {
+  try {
+    const state = await db.getSessionState(req.params.id);
+    if (!state) return fail(res, 404, 'Sesi tidak ditemukan.');
+    res.json({ ...state, attemptsRequired: config.session.attemptsRequired });
+  } catch (err) {
+    fail(res, 500, err.message);
+  }
+});
+
+// Ingest data dari ESP8266
+app.post('/api/data', async (req, res) => {
+  const pressure = Number(req.body.pressure);
+  if (!Number.isFinite(pressure) || pressure < 0 || pressure > 2000) {
+    return fail(res, 400, 'Nilai pressure tidak valid (0-2000 L/min).');
+  }
+
+  try {
+    let sessionId = Number(req.body.session_id || req.body.sessionId);
+    const deviceId = String(req.body.device_id || 'SPIRO-01').slice(0, 50);
+
+    if (!sessionId) {
+      const active = await db.getActiveSession(deviceId);
+      if (!active) {
+        return fail(res, 409, 'Belum ada sesi aktif. Buat sesi pasien terlebih dahulu.');
+      }
+      sessionId = active.id;
+    }
+
+    const result = await db.addSample({
+      sessionId,
+      deviceId,
+      pressure,
+      deviceZone: req.body.status || req.body.zone || null,
+      gapSeconds: config.session.attemptGapSeconds,
     });
-});
 
-// ENDPOINT BARU: Simpan Sesi & Kemas Data
-app.post('/api/save-session', (req, res) => {
-    const { usia, tb, bb, gender } = req.body;
-    
-    // Cari tiupan tertinggi di sesi saat ini
-    db.query('SELECT pressure, zone_status FROM test_logs WHERE patient_id = 1 ORDER BY pressure DESC LIMIT 1', (err, results) => {
-        if (err) return res.status(500).json({ error: err.message });
-        
-        let bestPressure = 0;
-        let finalZone = "Belum Ada";
-        
-        if (results.length > 0) {
-            bestPressure = results[0].pressure;
-            finalZone = results[0].zone_status;
-        }
+    maybeTriggerDiagnosis(sessionId, result.attemptCount);
 
-        // Simpan data profil ke tabel patients
-        const queryPatient = 'INSERT INTO patients (name, age, gender, height_cm) VALUES (?, ?, ?, ?)';
-        const genderEnum = gender === 'Wanita' ? 'P' : 'L';
-        const namaPasien = 'Pasien ' + new Date().toLocaleString('id-ID'); 
-        
-        db.query(queryPatient, [namaPasien, usia || 0, genderEnum, tb || 0], (err, patientRes) => {
-            if (err) return res.status(500).json({ error: err.message });
-            const newPatientId = patientRes.insertId;
-
-            // Simpan riwayat terbaik dengan ID pasien baru secara permanen
-            const queryLog = 'INSERT INTO test_logs (patient_id, device_id, pressure, zone_status) VALUES (?, ?, ?, ?)';
-            db.query(queryLog, [newPatientId, 'SPIRO-SAVED', bestPressure, finalZone], (err) => {
-                if (err) return res.status(500).json({ error: err.message });
-                
-                // Bersihkan data sementara (patient_id = 1) untuk siap menerima pasien selanjutnya
-                db.query('DELETE FROM test_logs WHERE patient_id = 1', (err) => {
-                    if (err) return res.status(500).json({ error: err.message });
-                    res.json({ message: 'Sesi berhasil dikemas dan disimpan permanen!' });
-                });
-            });
-        });
+    res.json({
+      message: 'Data tersimpan.',
+      sessionId,
+      attemptNo: result.attemptNo,
+      attemptCount: result.attemptCount,
+      attemptsRequired: config.session.attemptsRequired,
+      pefBest: result.pefBest,
+      pct: result.pct,
+      zone: result.zone,
     });
+  } catch (err) {
+    console.error('POST /api/data:', err.message);
+    fail(res, 500, err.message);
+  }
 });
 
-// Endpoint Reset Data Manual
-app.delete('/api/reset', (req, res) => {
-    db.query('DELETE FROM test_logs WHERE patient_id = 1', (err) => {
-        if (err) return res.status(500).json({ error: err.message });
-        res.json({ message: 'Riwayat sementara dikosongkan!' });
+// Jalankan / ulangi diagnosa manual
+app.post('/api/session/:id/diagnose', async (req, res) => {
+  try {
+    const state = await db.getSessionState(req.params.id);
+    if (!state) return fail(res, 404, 'Sesi tidak ditemukan.');
+    if (!state.attempts.length) return fail(res, 400, 'Belum ada data tiupan.');
+
+    // Paksa status kembali ke idle agar bisa diklaim ulang
+    await db.setDiagnosisStatus(req.params.id, 'idle', null);
+    const result = await runDiagnosis(req.params.id);
+    if (!result) return fail(res, 502, 'Diagnosa gagal dijalankan.');
+
+    const fresh = await db.getSessionState(req.params.id);
+    res.json({ ...fresh, attemptsRequired: config.session.attemptsRequired });
+  } catch (err) {
+    fail(res, 500, err.message);
+  }
+});
+
+app.post('/api/session/:id/complete', async (req, res) => {
+  try {
+    const row = await db.completeSession(req.params.id);
+    if (!row) return fail(res, 404, 'Sesi tidak ditemukan.');
+    const state = await db.getSessionState(req.params.id);
+    res.json({ ...state, attemptsRequired: config.session.attemptsRequired });
+  } catch (err) {
+    fail(res, 500, err.message);
+  }
+});
+
+app.post('/api/session/:id/reset', async (req, res) => {
+  try {
+    const row = await db.resetSession(req.params.id);
+    if (!row) return fail(res, 404, 'Sesi tidak ditemukan.');
+    const state = await db.getSessionState(req.params.id);
+    res.json({ ...state, attemptsRequired: config.session.attemptsRequired });
+  } catch (err) {
+    fail(res, 500, err.message);
+  }
+});
+
+app.get('/api/sessions', async (req, res) => {
+  try {
+    res.json(await db.listSessions(Number(req.query.limit) || 20));
+  } catch (err) {
+    fail(res, 500, err.message);
+  }
+});
+
+/**
+ * Simulasi tiupan tanpa alat fisik - untuk demo & pengujian.
+ * Body: { sessionId?, blows?: [number] }
+ */
+app.post('/api/simulate', async (req, res) => {
+  if (!config.allowSimulate) return fail(res, 403, 'Simulasi dinonaktifkan (ALLOW_SIMULATE=false).');
+
+  try {
+    let sessionId = Number(req.body.sessionId || req.body.session_id);
+    if (!sessionId) {
+      const active = await db.getActiveSession();
+      if (!active) return fail(res, 409, 'Belum ada sesi aktif.');
+      sessionId = active.id;
+    }
+
+    const state = await db.getSessionState(sessionId);
+    if (!state) return fail(res, 404, 'Sesi tidak ditemukan.');
+
+    const target = state.session.targetPef || 500;
+    const defaults = [
+      Math.round(target * 0.78),
+      Math.round(target * 0.86),
+      Math.round(target * 0.92),
+    ];
+    const blows =
+      Array.isArray(req.body.blows) && req.body.blows.length
+        ? req.body.blows.map(Number).filter((n) => Number.isFinite(n) && n >= 0)
+        : defaults;
+
+    let last = null;
+    for (const pressure of blows) {
+      last = await db.addSample({
+        sessionId,
+        deviceId: state.session.deviceId,
+        pressure,
+        deviceZone: null,
+        gapSeconds: config.session.attemptGapSeconds,
+        forceNewAttempt: true,
+      });
+    }
+
+    maybeTriggerDiagnosis(sessionId, last ? last.attemptCount : 0);
+
+    const fresh = await db.getSessionState(sessionId);
+    res.json({ ...fresh, attemptsRequired: config.session.attemptsRequired });
+  } catch (err) {
+    console.error('POST /api/simulate:', err.message);
+    fail(res, 500, err.message);
+  }
+});
+
+// Tes koneksi AI - memastikan API key & model benar tanpa perlu buat sesi
+app.post('/api/ai/test', async (req, res) => {
+  if (!config.ai.enabled) {
+    return fail(res, 400, 'API key AI belum dikonfigurasi. Isi .env lalu restart server.', {
+      hint: {
+        provider: config.ai.provider,
+        expectedEnv: 'AI_PROVIDER=glm-intl + ZAI_API_KEY=xxxx',
+      },
     });
+  }
+
+  const startedAt = Date.now();
+  try {
+    const { content } = await chatCompletion({
+      messages: [{ role: 'user', content: 'Balas hanya dengan satu kata: OK' }],
+      timeoutMs: Math.min(config.ai.timeoutMs, 20000),
+    });
+    res.json({
+      ok: true,
+      provider: config.ai.provider,
+      model: config.ai.model,
+      latencyMs: Date.now() - startedAt,
+      reply: String(content).trim().slice(0, 120),
+    });
+  } catch (err) {
+    fail(res, 502, `Koneksi AI gagal: ${err.message}`, {
+      provider: config.ai.provider,
+      model: config.ai.model,
+      baseUrl: config.ai.baseUrl,
+    });
+  }
 });
 
-app.get('/*path', (req, res) => {
-    res.sendFile(path.join(__dirname, 'public', 'index.html'));
+// SPA fallback (sintaks wildcard Express 4)
+app.get('*', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
-const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => {
-    console.log(`🚀 Server berjalan di port ${PORT}`);
-});
+// ------------------------------------------------------------------
+// Bootstrap
+// ------------------------------------------------------------------
+
+async function bootstrap() {
+  const info = await db.init();
+  console.log(`🗄️  Database driver : ${info.driver}`);
+  console.log(
+    `🤖 AI              : ${
+      config.ai.enabled
+        ? `${config.ai.label} / ${config.ai.model}`
+        : 'rule-based (API key belum diisi)'
+    }`
+  );
+  console.log(`🎯 Tiupan minimum   : ${config.session.attemptsRequired}`);
+
+  if (config.isVercel) return;
+
+  const server = http.createServer(app);
+  server.listen(config.port, () => {
+    console.log(`🚀 Server berjalan di http://localhost:${config.port}`);
+    console.log(`   Dashboard : http://localhost:${config.port}`);
+    console.log(`   Health    : http://localhost:${config.port}/api/health`);
+  });
+
+  const shutdown = () => {
+    console.log('\n⏹️  Mematikan server...');
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 3000).unref();
+  };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+}
+
+if (config.isVercel) {
+  // Di Vercel, serverless function cukup mengekspor app.
+  // db.init() dipanggil lazily pada request pertama.
+  let ready = null;
+  app.use((req, res, next) => {
+    if (!ready) ready = db.init();
+    ready.then(() => next()).catch(next);
+  });
+  module.exports = app;
+} else {
+  bootstrap().catch((err) => {
+    console.error('❌ Gagal start server:', err.message);
+    process.exit(1);
+  });
+}

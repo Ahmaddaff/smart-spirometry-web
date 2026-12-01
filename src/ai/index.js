@@ -131,8 +131,8 @@ const GLM_ERROR_CODES = {
   1001: 'API key tidak valid.',
 };
 
-async function chatCompletion({ messages, timeoutMs }) {
-  const { baseUrl, model, apiKey } = config.ai;
+async function chatCompletion({ messages, timeoutMs, providerConfig = config.ai }) {
+  const { baseUrl, model, apiKey, provider } = providerConfig;
   if (!baseUrl) throw new Error('AI_BASE_URL belum diatur untuk provider custom');
 
   const controller = new AbortController();
@@ -149,8 +149,8 @@ async function chatCompletion({ messages, timeoutMs }) {
   };
 
   // Parameter khusus GLM; provider lain menolak field yang tidak dikenal.
-  if (config.ai.provider.startsWith('glm')) {
-    payload.thinking = { type: config.ai.thinking ? 'enabled' : 'disabled' };
+  if (String(provider).startsWith('glm')) {
+    payload.thinking = { type: providerConfig.thinking ? 'enabled' : 'disabled' };
   }
 
   try {
@@ -175,7 +175,11 @@ async function chatCompletion({ messages, timeoutMs }) {
         /* body bukan JSON */
       }
 
-      const codeMsg = apiCode != null ? GLM_ERROR_CODES[String(apiCode)] : null;
+      // Kode numerik di atas spesifik GLM/Z.AI; jangan dipakai untuk provider lain.
+      const codeMsg =
+        apiCode != null && String(provider).startsWith('glm')
+          ? GLM_ERROR_CODES[String(apiCode)]
+          : null;
       if (codeMsg) throw new Error(`${codeMsg} (HTTP ${res.status}, code ${apiCode})`);
 
       const friendly = FRIENDLY_ERRORS[res.status];
@@ -442,8 +446,17 @@ function ruleBasedDiagnosis({ patient, session, attempts, quality, note }) {
 async function diagnose({ patient, session, attempts }) {
   const startedAt = Date.now();
   const quality = analyzeAttempts(attempts);
+  const messages = [
+    { role: 'system', content: SYSTEM_PROMPT },
+    { role: 'user', content: buildUserPrompt({ patient, session, attempts, quality }) },
+  ];
 
-  if (!config.ai.enabled) {
+  // Urutan: provider utama -> cadangan sesuai AI_FALLBACKS -> mode aturan.
+  const candidates = [config.ai, ...(config.aiFallbacks || [])].filter((p) => p && p.enabled);
+  const errors = [];
+  const digest = () => errors.join(' | ').slice(0, 280);
+
+  if (!candidates.length) {
     return ruleBasedDiagnosis({
       patient,
       session,
@@ -453,37 +466,42 @@ async function diagnose({ patient, session, attempts }) {
     });
   }
 
-  try {
-    const { content } = await chatCompletion({
-      messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
-        { role: 'user', content: buildUserPrompt({ patient, session, attempts, quality }) },
-      ],
-      timeoutMs: config.ai.timeoutMs,
-    });
+  for (const provider of candidates) {
+    try {
+      const { content } = await chatCompletion({
+        messages,
+        timeoutMs: provider.timeoutMs,
+        providerConfig: provider,
+      });
 
-    const parsed = parseJsonLoose(content);
-    if (!parsed) throw new Error('Format JSON dari AI tidak dapat dibaca');
+      const parsed = parseJsonLoose(content);
+      if (!parsed) throw new Error('Format JSON dari AI tidak dapat dibaca');
 
-    return {
-      provider: config.ai.provider,
-      model: config.ai.model,
-      mode: 'ai',
-      ...normalizeDiagnosis(parsed, { session, quality }),
-      disclaimer: DISCLAIMER,
-      note: null,
-      latencyMs: Date.now() - startedAt,
-    };
-  } catch (err) {
-    console.error('[AI] gagal, memakai mode aturan:', err.message);
-    return ruleBasedDiagnosis({
-      patient,
-      session,
-      attempts,
-      quality,
-      note: `Panggilan AI gagal (${err.message}).`,
-    });
+      return {
+        provider: provider.provider,
+        model: provider.model,
+        mode: 'ai',
+        ...normalizeDiagnosis(parsed, { session, quality }),
+        disclaimer: DISCLAIMER,
+        note: errors.length ? `Provider utama gagal, cadangan dipakai: ${digest()}` : null,
+        latencyMs: Date.now() - startedAt,
+      };
+    } catch (err) {
+      errors.push(`${provider.provider}: ${err.message}`);
+      console.warn(
+        `[AI] ${provider.provider}/${provider.model} gagal: ${err.message}. Mencoba cadangan berikutnya...`
+      );
+    }
   }
+
+  console.error('[AI] semua provider gagal, memakai mode aturan:', digest());
+  return ruleBasedDiagnosis({
+    patient,
+    session,
+    attempts,
+    quality,
+    note: `Semua provider AI gagal (${digest()}).`,
+  });
 }
 
 module.exports = { diagnose, chatCompletion, DISCLAIMER };

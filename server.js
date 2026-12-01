@@ -137,6 +137,12 @@ app.get('/api/health', async (req, res) => {
       label: config.ai.label,
       model: config.ai.model,
       keySource: config.ai.keyFrom,
+      fallbacks: config.aiFallbacks.map((p) => ({
+        provider: p.provider,
+        label: p.label,
+        model: p.model,
+        keySource: p.keyFrom,
+      })),
     },
     session: config.session,
     allowSimulate: config.allowSimulate,
@@ -355,7 +361,8 @@ app.post('/api/simulate', async (req, res) => {
 
 // Tes koneksi AI - memastikan API key & model benar tanpa perlu buat sesi
 app.post('/api/ai/test', async (req, res) => {
-  if (!config.ai.enabled) {
+  const candidates = [config.ai, ...config.aiFallbacks].filter((p) => p && p.enabled);
+  if (!candidates.length) {
     return fail(res, 400, 'API key AI belum dikonfigurasi. Isi .env lalu restart server.', {
       hint: {
         provider: config.ai.provider,
@@ -365,25 +372,53 @@ app.post('/api/ai/test', async (req, res) => {
   }
 
   const startedAt = Date.now();
-  try {
-    const { content } = await chatCompletion({
-      messages: [{ role: 'user', content: 'Balas hanya dengan satu kata: OK' }],
-      timeoutMs: Math.min(config.ai.timeoutMs, 20000),
-    });
-    res.json({
-      ok: true,
-      provider: config.ai.provider,
-      model: config.ai.model,
-      latencyMs: Date.now() - startedAt,
-      reply: String(content).trim().slice(0, 120),
-    });
-  } catch (err) {
-    fail(res, 502, `Koneksi AI gagal: ${err.message}`, {
+  const results = [];
+
+  for (const provider of candidates) {
+    try {
+      const { content } = await chatCompletion({
+        messages: [{ role: 'user', content: 'Balas hanya dengan satu kata: OK' }],
+        // Utama diberi waktu lebih lama; cadangan dipotong supaya tes tidak menggantung.
+        timeoutMs: Math.min(provider.timeoutMs, provider === config.ai ? 45000 : 20000),
+        providerConfig: provider,
+      });
+      results.push({
+        ok: true,
+        provider: provider.provider,
+        label: provider.label,
+        model: provider.model,
+        latencyMs: Date.now() - startedAt,
+        reply: String(content).trim().slice(0, 120),
+      });
+    } catch (err) {
+      results.push({
+        ok: false,
+        provider: provider.provider,
+        label: provider.label,
+        model: provider.model,
+        error: err.message,
+      });
+    }
+  }
+
+  const firstOk = results.find((r) => r.ok);
+  if (!firstOk) {
+    return fail(res, 502, 'Semua provider AI gagal.', {
+      results,
       provider: config.ai.provider,
       model: config.ai.model,
       baseUrl: config.ai.baseUrl,
     });
   }
+
+  res.json({
+    ok: true,
+    provider: firstOk.provider,
+    model: firstOk.model,
+    latencyMs: firstOk.latencyMs,
+    reply: firstOk.reply,
+    results,
+  });
 });
 
 // SPA fallback (sintaks wildcard Express 4)
@@ -413,6 +448,13 @@ async function bootstrap() {
       config.ai.enabled
         ? `${config.ai.label} / ${config.ai.model}`
         : 'rule-based (API key belum diisi)'
+    }`
+  );
+  console.log(
+    `🔁 AI cadangan      : ${
+      config.aiFallbacks.length
+        ? config.aiFallbacks.map((p) => `${p.provider}/${p.model}`).join(' -> ')
+        : 'tidak ada (langsung ke rule-based bila utama gagal)'
     }`
   );
   console.log(`🎯 Tiupan minimum   : ${config.session.attemptsRequired}`);

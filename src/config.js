@@ -4,6 +4,12 @@ const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 
 const env = process.env;
+const isVercel = Boolean(env.VERCEL);
+
+// Vercel serverless memotong function pada 60 detik (vercel.json maxDuration).
+// Beri ruang untuk primary + dua cadangan sebelum function dihentikan.
+const PRIMARY_TIMEOUT_CAP = isVercel ? 35000 : 90000;
+const FALLBACK_TIMEOUT_CAP = isVercel ? 10000 : 30000;
 
 function int(value, fallback) {
   const n = parseInt(value, 10);
@@ -61,6 +67,42 @@ const PROVIDER_PRESETS = {
     model: 'z-ai/glm-4.6',
     keyVars: ['OPENROUTER_API_KEY', 'AI_API_KEY'],
   },
+  // Gateway pihak ketiga. Model MiniMax M3.1 Flash versi GRATIS:
+  // 4 juta token + 50 request per hari per key, reset 00:00 UTC.
+  'minimax-tokenator': {
+    label: 'MiniMax M3.1 Flash (Tokenator, gratis)',
+    baseUrl: 'https://api.tokenator.top/v1',
+    model: 'free-minimax-m3.1-flash',
+    keyVars: ['TOKENATOR_API_KEY', 'MINIMAX_TOKENATOR_API_KEY'],
+  },
+  // API resmi MiniMax: berbayar, tapi limitnya lebih longgar.
+  minimax: {
+    label: 'MiniMax M3.1 Flash (resmi, berbayar)',
+    baseUrl: 'https://api.minimax.io/v1',
+    model: 'MiniMax-M3.1-Flash',
+    keyVars: ['MINIMAX_API_KEY'],
+  },
+  // Tencent TokenHub: 1 juta token trial untuk pengguna baru.
+  hy4: {
+    label: 'Tencent Hy4 flash (TokenHub)',
+    baseUrl: 'https://tokenhub-intl.tencentcloudmaas.com/v1',
+    model: 'hy4-flash',
+    keyVars: ['HY_API_KEY', 'TENCENT_API_KEY', 'HUNYUAN_API_KEY'],
+  },
+  // Kimi/Moonshot: butuh top up minimal $1; Tier0 hanya 3 RPM.
+  kimi: {
+    label: 'Kimi K3.1 Pro (Moonshot)',
+    baseUrl: 'https://api.moonshot.ai/v1',
+    model: 'kimi-k3.1-pro',
+    keyVars: ['KIMI_API_KEY', 'MOONSHOT_API_KEY'],
+  },
+  // DeepSeek: tidak ada free tier resmi; model lama deepseek-chat sudah mati.
+  deepseek: {
+    label: 'DeepSeek V4.1 Flash',
+    baseUrl: 'https://api.deepseek.com',
+    model: 'deepseek-flash',
+    keyVars: ['DEEPSEEK_API_KEY'],
+  },
   custom: {
     label: 'Custom OpenAI-compatible',
     baseUrl: '',
@@ -70,22 +112,28 @@ const PROVIDER_PRESETS = {
 };
 
 // Alias yang ramah dipakai di .env
-const PROVIDER_ALIASES = { zai: 'glm-intl', 'z.ai': 'glm-intl', zhipu: 'glm' };
+const PROVIDER_ALIASES = {
+  zai: 'glm-intl',
+  'z.ai': 'glm-intl',
+  zhipu: 'glm',
+  tokenator: 'minimax-tokenator',
+  'minimax-free': 'minimax-tokenator',
+  hunyuan: 'hy4',
+  'hy-flash': 'hy4',
+  moonshot: 'kimi',
+};
 
-const AUTO_DETECT_ORDER = ['glm-intl', 'gemini', 'glm', 'groq', 'openai', 'openrouter'];
+const AUTO_DETECT_ORDER = [
+  'glm-intl',
+  'minimax-tokenator',
+  'gemini',
+  'glm',
+  'groq',
+  'openai',
+  'openrouter',
+];
 
-function resolveAI() {
-  const raw = (env.AI_PROVIDER || '').trim().toLowerCase();
-  let providerName = PROVIDER_ALIASES[raw] || raw;
-
-  if (!providerName) {
-    // Deteksi otomatis dari API key yang tersedia
-    providerName =
-      AUTO_DETECT_ORDER.find((name) =>
-        firstKey(PROVIDER_PRESETS[name].keyVars).key
-      ) || 'rule';
-  }
-
+function resolveProvider(providerName, { applyOverrides = false } = {}) {
   if (providerName === 'rule' || providerName === 'none' || providerName === 'off') {
     return {
       enabled: false,
@@ -103,7 +151,7 @@ function resolveAI() {
   const preset = PROVIDER_PRESETS[providerName];
   if (!preset) {
     throw new Error(
-      `AI_PROVIDER "${providerName}" tidak dikenal. Pilihan: ${Object.keys(PROVIDER_PRESETS).join(', ')}, rule`
+      `AI provider "${providerName}" tidak dikenal. Pilihan: ${Object.keys(PROVIDER_PRESETS).join(', ')}, rule`
     );
   }
 
@@ -113,17 +161,66 @@ function resolveAI() {
     enabled: Boolean(key),
     provider: providerName,
     label: preset.label,
-    baseUrl: (env.AI_BASE_URL || preset.baseUrl || '').replace(/\/+$/, ''),
-    model: env.AI_MODEL || preset.model,
+    baseUrl: ((applyOverrides && env.AI_BASE_URL) || preset.baseUrl || '').replace(/\/+$/, ''),
+    model: (applyOverrides && env.AI_MODEL) || preset.model,
     apiKey: key,
     keyFrom: from,
-    timeoutMs: int(env.AI_TIMEOUT_MS, 90000),
+    timeoutMs: Math.min(int(env.AI_TIMEOUT_MS, 90000), PRIMARY_TIMEOUT_CAP),
     // Model Flash GLM punya mode "thinking" yang memakan 20-40 detik.
     // Untuk diagnosa terstruktur seperti ini hasilnya tidak berbeda jauh,
     // jadi default-nya dimatikan. Set AI_THINKING=on bila ingin diaktifkan.
     thinking: (env.AI_THINKING || 'off').trim().toLowerCase() === 'on',
   };
 }
+
+function resolveAI() {
+  const raw = (env.AI_PROVIDER || '').trim().toLowerCase();
+  let providerName = PROVIDER_ALIASES[raw] || raw;
+
+  if (!providerName) {
+    // Deteksi otomatis dari API key yang tersedia
+    providerName =
+      AUTO_DETECT_ORDER.find((name) =>
+        firstKey(PROVIDER_PRESETS[name].keyVars).key
+      ) || 'rule';
+  }
+
+  return resolveProvider(providerName, { applyOverrides: true });
+}
+
+/**
+ * Provider cadangan dipakai berurutan bila provider utama gagal/timeout.
+ * Default: MiniMax M3.1 Flash gratis via Tokenator, lalu Gemini (free tier).
+ * Provider tanpa API key otomatis dilewati.
+ */
+function resolveFallbacks(primary) {
+  const raw = (env.AI_FALLBACKS || 'minimax-tokenator,gemini').trim();
+  if (!raw || raw.toLowerCase() === 'none' || raw.toLowerCase() === 'off') return [];
+
+  const fallbackTimeout = Math.min(
+    int(env.AI_FALLBACK_TIMEOUT_MS, 30000),
+    FALLBACK_TIMEOUT_CAP
+  );
+  const seen = new Set([primary.provider]);
+  const result = [];
+
+  for (const part of raw.split(',')) {
+    const lower = part.trim().toLowerCase();
+    if (!lower) continue;
+    const name = PROVIDER_ALIASES[lower] || lower;
+    if (seen.has(name) || ['rule', 'none', 'off'].includes(name)) continue;
+    seen.add(name);
+
+    const provider = resolveProvider(name);
+    if (!provider.enabled) continue;
+    result.push({ ...provider, timeoutMs: fallbackTimeout });
+  }
+
+  return result;
+}
+
+const ai = resolveAI();
+const aiFallbacks = resolveFallbacks(ai);
 
 const dbHost = (env.DB_HOST || '').trim();
 let dbDriver = (env.DB_DRIVER || '').trim().toLowerCase();
@@ -134,7 +231,7 @@ if (!['mysql', 'memory'].includes(dbDriver)) {
 
 module.exports = {
   port: int(env.PORT, 3000),
-  isVercel: Boolean(env.VERCEL),
+  isVercel,
 
   db: {
     driver: dbDriver,
@@ -151,7 +248,8 @@ module.exports = {
     attemptGapSeconds: Math.max(1, int(env.ATTEMPT_GAP_SECONDS, 6)),
   },
 
-  ai: resolveAI(),
+  ai,
+  aiFallbacks,
 
   allowSimulate: (env.ALLOW_SIMULATE || 'true').toLowerCase() !== 'false',
 };

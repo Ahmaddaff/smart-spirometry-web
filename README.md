@@ -106,19 +106,46 @@ Lalu isi `.env`:
 ```env
 AI_PROVIDER=glm-intl
 ZAI_API_KEY=xxxxxxxxxxxxxxxx.yyyyyyyyyyyyyyyy
+AI_MODEL=glm-4.5-flash
 ```
 
-Restart server, lalu klik tombol **Tes Koneksi AI** di kartu Diagnosa AI.
-Kalau benar, muncul tulisan hijau `OK · glm-5.3-flash · 8xx ms`.
+Restart server, lalu klik tombol **Tes AI** — ada di dalam form pasien, dan juga
+di kartu Diagnosa AI. Kalau benar, muncul tulisan hijau `OK · glm-4.5-flash · 7xx ms`.
 Bisa juga lewat terminal:
 
 ```bash
 curl -X POST http://localhost:3000/api/ai/test
 ```
 
-**Biaya:** GLM-5.3-Flash $0.15 / juta token input dan $0.5 / juta token output.
-Satu diagnosa di aplikasi ini kira-kira memakai 700 token input + 400 token output
-→ sekitar **$0.0003 (≈ Rp 5) per pasien**. Praktis gratis untuk skripsi/demo.
+### Soal model & biaya
+
+| Model | Status | Biaya | Catatan |
+|---|---|---|---|
+| `glm-4.5-flash` | **default, gratis** | $0 (tanpa saldo) | Terverifikasi jalan dengan key baru. Mode thinking dimatikan → ~7 s per panggilan pendek. |
+| `glm-5.3-flash` | perlu saldo | $0.15 / $0.5 per 1 jt token | Lebih pintar & multimodal. Balas `code 1113 Insufficient balance` bila saldo kosong. |
+| `glm-5.3` | perlu saldo | $1.4 / $4.4 per 1 jt token | Flagship. |
+| `glm-4.7-flash` | tidak stabil | — | Sering balas `code 1305 service overloaded`. |
+
+Satu diagnosa di aplikasi ini ±700 token input + 600 output. Dengan `glm-5.3-flash`
+itu sekitar **$0.0004 (≈ Rp 6) per pasien** — praktis gratis setelah top up minimum.
+
+Ganti model tanpa ubah kode:
+
+```env
+AI_MODEL=glm-5.3-flash
+```
+
+**Latensi:** model Flash GLM punya mode *thinking* yang memakan 20-40 detik.
+Aplikasi mematikannya secara default (`thinking: disabled`) karena hasil diagnosa
+terstruktur tidak berbeda jauh. Kalau ingin diaktifkan:
+
+```env
+AI_THINKING=on
+AI_TIMEOUT_MS=120000
+```
+
+Diagnosa berjalan di latar belakang, jadi dashboard tetap responsif — kartu
+diagnosa menampilkan skeleton sampai hasil siap (±10-30 detik).
 
 ### Jalur B — BigModel Tiongkok (`bigmodel.cn`)
 

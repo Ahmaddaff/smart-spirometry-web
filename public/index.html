@@ -408,22 +408,14 @@
   /* ── Footer open-layout (referensi AHDAVERSE): tanpa kartu ──── */
   .footer-bs {
     position: relative;
-    margin-top: 10px;
-    padding-top: 34px;
-    border-top: 1px solid var(--c-line);
-    background: linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--c-elev2) 72%, transparent),
-      transparent 72%
-    );
+    margin-top: 24px;
+    padding-top: 0;
     overflow: hidden;
   }
   .footer-watermark {
-    position: absolute;
-    left: 50%;
-    bottom: 8px;
-    transform: translateX(-50%);
-    font-size: clamp(58px, 11vw, 150px);
+    text-align: center;
+    padding: 12px 20px 20px;
+    font-size: clamp(62px, 12vw, 156px);
     font-weight: 800;
     letter-spacing: -.065em;
     line-height: 1;
@@ -432,23 +424,28 @@
     -webkit-text-stroke: 1px color-mix(in srgb, var(--c-sub) 14%, transparent);
     pointer-events: none;
     user-select: none;
-    z-index: 0;
   }
   html.light .footer-watermark {
     color: color-mix(in srgb, var(--c-line) 45%, transparent);
     -webkit-text-stroke: 1px rgba(14, 124, 134, .08);
+  }
+  .footer-watermark-line {
+    height: 1px;
+    margin: 0 20px;
+    background: var(--c-line);
+    opacity: .65;
   }
   .footer-grid {
     position: relative;
     z-index: 1;
     max-width: 1280px;
     margin: 0 auto;
-    padding: 0 20px;
+    padding: 34px 20px 28px;
     display: grid;
-    grid-template-columns: minmax(220px, 1.6fr) 1fr 1.25fr;
+    grid-template-columns: minmax(260px, 1.7fr) 1fr 1.2fr;
     gap: 32px;
   }
-  .footer-logo { width: 92px; height: auto; object-fit: contain; }
+  .footer-logo { width: 230px; max-width: 72vw; height: auto; object-fit: contain; }
   .footer-desc {
     margin-top: 12px;
     max-width: 320px;
@@ -471,6 +468,21 @@
     border-radius: 9999px;
     background: var(--c-accent);
     box-shadow: 0 0 10px color-mix(in srgb, var(--c-accent) 55%, transparent);
+  }
+  .footer-status {
+    margin-top: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--c-sub2);
+  }
+  .footer-status span {
+    width: 6px;
+    height: 6px;
+    border-radius: 9999px;
+    background: var(--c-accent);
   }
   .footer-col h3 {
     margin-bottom: 13px;
@@ -520,17 +532,31 @@
     position: relative;
     z-index: 1;
     max-width: 1280px;
-    margin: 30px auto 0;
-    padding: 14px 20px 18px;
+    margin: 0 auto;
+    padding: 14px 20px 22px;
     border-top: 1px solid var(--c-line);
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-    justify-content: space-between;
+    align-items: center;
+    justify-content: center;
+    gap: 10px 16px;
     font-size: 11px;
     line-height: 1.6;
     color: var(--c-sub2);
   }
+  .footer-ke-atas {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--c-sub2);
+    font: inherit;
+    cursor: pointer;
+    transition: color .18s ease;
+  }
+  .footer-ke-atas:hover { color: var(--c-accent); }
   .ke-atas {
     position: fixed;
     right: 22px;
@@ -543,7 +569,7 @@
     border-radius: 9999px;
     background: var(--c-accent);
     color: var(--c-accent-ink);
-    box-shadow: 0 10px 26px -10px color-mix(in srgb, var(--c-accent) 70%, transparent);
+    box-shadow: 0 0 0 1px var(--c-accent-line), 0 10px 26px -10px color-mix(in srgb, var(--c-accent) 70%, transparent);
     opacity: 0;
     pointer-events: none;
     transform: translateY(10px);
@@ -553,10 +579,10 @@
   .ke-atas:hover { filter: brightness(1.08); }
 
   @media (max-width: 767px) {
-    .footer-grid { grid-template-columns: 1fr 1fr; gap: 26px 18px; }
+    .footer-grid { grid-template-columns: 1fr 1fr; gap: 26px 18px; padding-top: 26px; }
     .footer-brand { grid-column: 1 / -1; }
-    .footer-watermark { bottom: 34px; }
-    .footer-bottom { margin-top: 26px; }
+    .footer-watermark { font-size: clamp(48px, 13vw, 90px); padding: 14px 12px 18px; }
+    .footer-logo { width: 200px; }
   }
 
   @media print {
@@ -856,14 +882,17 @@
 
   <footer class="no-print footer-bs">
     <div class="footer-watermark" aria-hidden="true">BREATHESYNC</div>
+    <div class="footer-watermark-line" aria-hidden="true"></div>
     <div class="footer-grid">
       <div class="footer-brand">
-        <img src="/breathesync-logo.png" alt="BreatheSync" class="footer-logo">
+        <img src="/breathesync-logo-wide.png" alt="BreatheSync" class="footer-logo">
         <p class="footer-desc">
-          Sistem pemantauan fungsi paru berbasis IoT untuk membantu pembacaan
-          hasil pemeriksaan peak flow pasien.
+          Smart Spirometry · Universitas Amikom Purwokerto — Purbalingga,
+          Jawa Tengah, Indonesia. Sistem pemantauan fungsi paru berbasis IoT
+          untuk membantu pembacaan hasil pemeriksaan peak flow pasien.
         </p>
         <p class="footer-note"><span aria-hidden="true"></span>Sistem ini bukan pengganti diagnosis medis</p>
+        <p class="footer-status"><span aria-hidden="true"></span>sys.status: aktif</p>
       </div>
 
       <nav class="footer-col" aria-label="Navigasi footer">
@@ -897,8 +926,10 @@
     </div>
 
     <div class="footer-bottom">
-      <p>© 2026 BreatheSync · Universitas Amikom Purwokerto. Seluruh hak dilindungi.</p>
-      <p>Dibuat untuk pemeriksaan fungsi paru berbasis IoT.</p>
+      <p>© 2026 BreatheSync. All rights reserved.</p>
+      <button type="button" class="footer-ke-atas" onclick="keAtas()">
+        <span aria-hidden="true">↑</span> Back to top
+      </button>
     </div>
   </footer>
 </div>

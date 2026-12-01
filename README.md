@@ -434,7 +434,7 @@ Repo sudah terhubung ke Vercel, jadi setiap `git push` ke `main` otomatis deploy
 | `NVIDIA_API_KEY` | tidak | key gratis `nvapi-...` dari <https://build.nvidia.com> untuk MiniMax M3.1 Flash |
 | `GEMINI_API_KEY` | tidak | key free tier dari <https://aistudio.google.com/apikey> |
 | `TOKENATOR_API_KEY` | tidak | alternatif MiniMax gratis dari <https://tokenator.top> |
-| `AI_FALLBACK_TIMEOUT_MS` | tidak | `30000` lokal; otomatis `10000` di Vercel (primary `35000`) |
+| `AI_FALLBACK_TIMEOUT_MS` | tidak | `30000` lokal; otomatis `12000` di Vercel (primary `30000`) |
 | `ATTEMPTS_REQUIRED` | tidak | `3` |
 | `ALLOW_SIMULATE` | tidak | `false` untuk publik |
 

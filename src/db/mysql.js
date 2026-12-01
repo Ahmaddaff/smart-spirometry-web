@@ -106,6 +106,15 @@ async function init() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
   `);
 
+  // Heartbeat perangkat: dipakai indikator ON/OFF di dashboard.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS device_heartbeats (
+      device_id VARCHAR(50) PRIMARY KEY,
+      last_seen_at_ms BIGINT NOT NULL,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  `);
+
   // Migrasi untuk database lama (v1) yang belum punya kolom-kolom ini
   await ensureColumn('patients', 'weight_kg', 'weight_kg FLOAT NULL AFTER height_cm');
   await ensureColumn('test_logs', 'session_id', 'session_id INT NULL AFTER id');
@@ -124,6 +133,32 @@ async function health() {
   } catch (err) {
     return { ok: false, driver: 'mysql', error: err.message };
   }
+}
+
+async function touchDevice(deviceId, at = Date.now()) {
+  const id = String(deviceId || '').trim().slice(0, 50);
+  if (!id) return null;
+  const now = Number(at);
+  await pool.query(
+    `INSERT INTO device_heartbeats (device_id, last_seen_at_ms) VALUES (?, ?)
+     ON DUPLICATE KEY UPDATE last_seen_at_ms = VALUES(last_seen_at_ms)`,
+    [id, now]
+  );
+  return { deviceId: id, lastSeenAt: now };
+}
+
+async function getDeviceStatus(deviceId, maxAgeMs = 20000) {
+  const id = String(deviceId || '').trim().slice(0, 50);
+  if (!id) return { online: false, lastSeenAt: null };
+  const [rows] = await pool.query(
+    'SELECT last_seen_at_ms FROM device_heartbeats WHERE device_id = ? LIMIT 1',
+    [id]
+  );
+  const lastSeenAt = rows[0] ? Number(rows[0].last_seen_at_ms) : null;
+  return {
+    online: lastSeenAt != null && Date.now() - lastSeenAt <= maxAgeMs,
+    lastSeenAt,
+  };
 }
 
 async function createSession({ patient, deviceId, targetPef }) {
@@ -410,6 +445,8 @@ async function listSessions(limit = 20) {
 module.exports = {
   init,
   health,
+  touchDevice,
+  getDeviceStatus,
   createSession,
   getSessionState,
   getSessionRow,

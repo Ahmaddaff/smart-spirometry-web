@@ -113,8 +113,48 @@ DB_PASSWORD=********
 DB_NAME=defaultdb
 ```
 
-Tabel `patients`, `sessions`, `test_logs`, `diagnoses` dibuat otomatis saat start.
+Tabel `patients`, `sessions`, `test_logs`, `diagnoses`, dan `device_heartbeats` dibuat otomatis saat start.
 Database lama (v1) ikut dimigrasi: kolom `weight_kg`, `session_id`, `attempt_no` ditambahkan tanpa menghapus data.
+
+### Indikator perangkat ON/OFF
+
+Chip `Device: ON/OFF` di header mengikuti heartbeat terakhir. Setiap `POST /api/data`
+otomatis dihitung sebagai heartbeat. Agar alat menyala tetapi belum meniup tetap terbaca
+**ON**, kirim heartbeat berkala dari ESP8266:
+
+```bash
+curl -X POST https://<domain>/api/device/heartbeat \
+  -H "Content-Type: application/json" \
+  -d '{"device_id":"SPIRO-01"}'
+```
+
+Kirim setiap 5–10 detik. Ambang default 20 detik bisa diubah lewat
+`DEVICE_ONLINE_WINDOW_MS` (minimum 5000 ms). Cek status dengan
+`GET /api/device/status?device_id=SPIRO-01`.
+
+### Unduh hasil diagnosa sebagai PDF
+
+Tombol **Unduh PDF** muncul di kartu Diagnosa AI setelah analisa selesai. Tombol ini
+membuka dialog cetak browser dengan kop laporan khusus; pilih **Save as PDF** untuk
+mendapatkan berkas PDF. Semua accordion rincian otomatis terbuka saat dicetak.
+
+Identitas resmi kop laporan disiapkan di objek `IDENTITAS_LAPORAN` dalam
+`public/index.html` (dekat awal bagian `<script>`):
+
+```js
+const IDENTITAS_LAPORAN = {
+  institusi: '', // nama institusi / pemilik website
+  unit: '',      // fakultas, prodi, lab, atau unit layanan
+  alamat: '',
+  telepon: '',
+  email: '',
+  website: '',
+  logo: '/logo-spirometry.png',
+};
+```
+
+Isi field tersebut setelah template kop resmi tersedia. Field yang dikosongkan tidak
+akan ditampilkan; nama default `Smart Spirometry` dipakai bila `institusi` masih kosong.
 
 ### Uji tanpa alat fisik
 

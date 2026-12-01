@@ -265,6 +265,11 @@ module.exports = {
     attemptGapSeconds: Math.max(1, int(env.ATTEMPT_GAP_SECONDS, 6)),
   },
 
+  // Perangkat dianggap ON bila ada heartbeat / data dalam jendela ini.
+  device: {
+    onlineWindowMs: Math.max(5000, int(env.DEVICE_ONLINE_WINDOW_MS, 20000)),
+  },
+
   ai,
   aiFallbacks,
 

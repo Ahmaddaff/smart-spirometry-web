@@ -128,6 +128,12 @@
   /* ── Chip status ──────────────────────────────────────────── */
   .chip { display:inline-flex; align-items:center; gap:.35rem; padding:.28rem .65rem; border-radius:9999px; font-size:.75rem; font-weight:700; letter-spacing:.01em; }
 
+  .device-on  { background: rgba(16,185,129,.15); color:#34D399; border:1px solid rgba(16,185,129,.40); }
+  .device-off { background: var(--c-elev2); color: var(--c-sub); border:1px solid var(--c-line); }
+  html.light .device-on { background:#E7F7F1; color:#0B6B4F; border-color:#B7E4D2; }
+  .device-dot { width:.45rem; height:.45rem; border-radius:9999px; background:currentColor; flex:none; }
+  .device-dot.live { box-shadow:0 0 0 3px rgba(16,185,129,.16); }
+
   .sev-Normal       { background: rgba(16,185,129,.15); color:#34D399; border:1px solid rgba(16,185,129,.40); }
   .sev-Ringan       { background: rgba(56,189,248,.15); color:#38BDF8; border:1px solid rgba(56,189,248,.40); }
   .sev-Sedang       { background: rgba(245,158,11,.15); color:#FBBF24; border:1px solid rgba(245,158,11,.40); }
@@ -285,6 +291,8 @@
   .lap-link:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; }
 
   /* ── Cetak / simpan PDF ────────────────────────────────────── */
+  .kop-laporan { display: none; }
+
   @media print {
     @page { margin: 12mm; }
     html {
@@ -296,6 +304,36 @@
     body { background: #FFFFFF !important; }
     * { box-shadow: none !important; text-shadow: none !important; }
     .no-print, #modal-pasien { display: none !important; }
+
+    /* Kop laporan hanya muncul di PDF, tidak mengganggu dashboard. */
+    .kop-laporan {
+      display: block !important;
+      color: #000000 !important;
+      border-bottom: 2px solid #0E7C86;
+      padding-bottom: 10px;
+      margin-bottom: 16px;
+    }
+    .kop-grid { display: flex !important; align-items: flex-start; justify-content: space-between; gap: 16px; }
+    .kop-brand { display: flex !important; align-items: flex-start; gap: 10px; }
+    .kop-logo { width: 48px !important; height: 48px !important; object-fit: contain; }
+    .kop-institusi { font-size: 15px !important; font-weight: 800 !important; color: #14313A !important; }
+    .kop-unit { font-size: 11px !important; font-weight: 600 !important; color: #475569 !important; }
+    .kop-kontak { font-size: 10px !important; color: #475569 !important; line-height: 1.5 !important; }
+    .kop-judul { text-align: right; }
+    .kop-judul h2 { font-size: 16px !important; font-weight: 800 !important; color: #0E7C86 !important; letter-spacing: .02em; }
+    .kop-judul p { font-size: 11px !important; color: #475569 !important; margin-top: 3px !important; }
+    .kop-meta {
+      display: grid !important;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-top: 12px;
+      padding-top: 8px;
+      border-top: 1px solid #CBD5E1;
+    }
+    .kop-meta span { display: block; font-size: 9px; text-transform: uppercase; letter-spacing: .06em; color: #64748B; }
+    .kop-meta strong { display: block; font-size: 11px; color: #14313A; margin-top: 2px; }
+
+    .lap-toolbar { display: none !important; }
     details.lap { break-inside: avoid; }
     details.lap > summary { cursor: default; }
     details.lap > .lap-isi { display: block !important; }
@@ -369,20 +407,22 @@
 <!-- ══════════════ APLIKASI ══════════════ -->
 <div class="max-w-7xl mx-auto px-4 py-6 w-full flex flex-col gap-5">
 
+  <!-- Kop laporan: hanya ditampilkan saat cetak / simpan PDF -->
+  <section id="kop-laporan" class="kop-laporan" aria-hidden="true"></section>
+
   <!-- Header -->
-  <header class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-card backdrop-blur border border-line rounded-2xl shadow-[var(--c-shadow)] px-5 py-4">
-    <div class="flex items-center gap-3">
-      <img src="/logo-spirometry.png" alt="Logo Smart Spirometry" width="44" height="44"
-           class="w-11 h-11 object-contain shrink-0">
+  <header class="no-print flex flex-col md:flex-row md:items-center justify-between gap-4 bg-card backdrop-blur border border-line rounded-2xl shadow-[var(--c-shadow)] px-5 py-4">
+    <div class="flex items-center gap-3.5">
+      <img src="/logo-spirometry.png" alt="Logo Smart Spirometry" width="48" height="48"
+           class="w-12 h-12 object-contain shrink-0">
       <div>
-        <h1 class="text-lg font-extrabold bg-gradient-to-r from-accent to-accent2 bg-clip-text text-transparent leading-tight">Smart Spirometry</h1>
-        <p class="text-[12px] text-sub">Pemantauan Fungsi Paru Real-Time + Diagnosa AI</p>
+        <h1 class="text-[26px] md:text-[30px] font-extrabold bg-gradient-to-r from-accent to-accent2 bg-clip-text text-transparent leading-none tracking-tight">Smart Spirometry</h1>
       </div>
     </div>
 
     <div class="flex flex-wrap items-center gap-2">
       <span id="pill-ai" class="chip bg-elev2 text-sub border border-line">AI: memuat…</span>
-      <span id="pill-device" class="chip bg-elev2 text-sub border border-line">Device: —</span>
+      <span id="pill-device" class="chip device-off" aria-label="Status perangkat: OFF"><span class="device-dot"></span>Device: OFF</span>
       <button onclick="bukaModal()" class="px-3 py-2 text-[12px] font-semibold rounded-xl bg-accent-soft text-accent border border-accent-line hover:brightness-110 transition">+ Pasien Baru</button>
       <button onclick="resetSesi()" class="px-3 py-2 text-[12px] font-semibold rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/30 hover:bg-rose-500/20 transition">Reset Data</button>
       <button onclick="akhiriSesi()" class="px-3 py-2 text-[12px] font-semibold rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/30 hover:bg-amber-500/20 transition">Akhiri Sesi</button>
@@ -394,7 +434,7 @@
   </header>
 
   <!-- Grid utama -->
-  <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+  <div class="no-print grid grid-cols-1 lg:grid-cols-3 gap-5">
 
     <!-- Kolom kiri -->
     <div class="flex flex-col gap-5">
@@ -485,7 +525,7 @@
 
   <!-- ══════════════ KARTU DIAGNOSA AI ══════════════ -->
   <section class="bg-card border border-line rounded-2xl shadow-[var(--c-shadow)] p-5">
-    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+    <div class="no-print flex flex-wrap items-center justify-between gap-3 mb-4">
       <div class="flex items-center gap-2.5">
         <div class="w-8 h-8 rounded-lg bg-accent grid place-items-center">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--c-accent-ink)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -506,6 +546,9 @@
         <button id="btn-ulang-diagnosa" onclick="ulangDiagnosa()" class="hidden px-3 py-1.5 text-[12px] font-semibold rounded-lg bg-elev2 hover:bg-elev text-ink2 border border-line transition">
           Analisa Ulang
         </button>
+        <button id="btn-pdf" onclick="unduhPdf()" class="hidden no-print px-3 py-1.5 text-[12px] font-bold rounded-lg bg-accent hover:brightness-110 text-accent-ink border border-accent transition shadow-sm">
+          Unduh PDF
+        </button>
         <button id="btn-cetak" onclick="window.print()" class="hidden no-print px-3 py-1.5 text-[12px] font-semibold rounded-lg bg-accent-soft hover:brightness-110 text-accent border border-accent-line transition">
           Cetak Laporan
         </button>
@@ -515,7 +558,7 @@
     <div id="diagnosa-body" role="region" aria-live="polite" aria-label="Hasil diagnosa otomatis" aria-busy="false"></div>
   </section>
 
-  <footer class="text-center text-[12px] text-sub2 py-2">
+  <footer class="no-print text-center text-[12px] text-sub2 py-2">
     Smart Spirometry v2 · Sistem ini bukan pengganti diagnosis medis
   </footer>
 </div>
@@ -531,11 +574,25 @@ const state = {
   ai: null,
   allowSimulate: false,
   timer: null,
+  deviceTimer: null,
   busy: false,
   openSections: null,
 };
 
 const el = (id) => document.getElementById(id);
+
+/* ───────────────── Kop laporan PDF ─────────────────
+   Isi identitas resmi setelah template kop Anda tersedia.
+   Kosongkan field bila belum ada; sistem memakai nama default. */
+const IDENTITAS_LAPORAN = {
+  institusi: '',
+  unit: '',
+  alamat: '',
+  telepon: '',
+  email: '',
+  website: '',
+  logo: '/logo-spirometry.png',
+};
 
 /* ───────────────── Tema (gelap / terang) ───────────────── */
 
@@ -625,6 +682,9 @@ async function boot() {
   }
 
   renderDots(0);
+  refreshDeviceStatus();
+  if (state.deviceTimer) clearInterval(state.deviceTimer);
+  state.deviceTimer = setInterval(refreshDeviceStatus, 3000);
 
   try {
     const active = await api('/api/session/active');
@@ -700,12 +760,34 @@ function zoneClass(key) {
   return { hijau: 'zone-hijau', kuning: 'zone-kuning', merah: 'zone-merah' }[key] || 'zone-menunggu';
 }
 
+/* Status ON/OFF mengikuti heartbeat terakhir dari perangkat keras. */
+function renderDeviceChip(status) {
+  const chip = el('pill-device');
+  if (!chip) return;
+  const online = Boolean(status && status.online);
+  chip.className = `chip ${online ? 'device-on' : 'device-off'}`;
+  chip.innerHTML = `<span class="device-dot ${online ? 'live' : ''}"></span>Device: ${online ? 'ON' : 'OFF'}`;
+  chip.setAttribute('aria-label', `Status perangkat: ${online ? 'ON' : 'OFF'}`);
+  chip.title = status && status.lastSeenAt
+    ? `Terakhir aktif ${fmtWaktuLengkap(status.lastSeenAt)}`
+    : 'Belum ada heartbeat dari perangkat';
+}
+
+function refreshDeviceStatus() {
+  const deviceId = state.data && state.data.session
+    ? state.data.session.deviceId
+    : 'SPIRO-01';
+  api(`/api/device/status?device_id=${encodeURIComponent(deviceId)}`)
+    .then(renderDeviceChip)
+    .catch(() => renderDeviceChip({ online: false, lastSeenAt: null }));
+}
+
 function render(data) {
   state.data = data;
   state.required = data.attemptsRequired || state.required;
   const s = data.session;
 
-  el('pill-device').textContent = `Device: ${s.deviceId}`;
+  if (data.device) renderDeviceChip(data.device);
 
   el('pef-value').textContent = s.pefBest || 0;
   el('target-value').textContent = s.targetPef ? `${s.targetPef} L/min` : '—';
@@ -963,6 +1045,60 @@ function setSemuaLaporan(buka) {
   state.openSections = new Set(buka ? sections.map((d) => d.dataset.sec) : []);
 }
 
+/** Kop laporan yang hanya tampil di hasil cetak / PDF. */
+function renderKopLaporan(data) {
+  const box = el('kop-laporan');
+  if (!box || !data || !data.session) return;
+
+  const s = data.session;
+  const p = s.patient || {};
+  const ident = IDENTITAS_LAPORAN;
+  const aman = (v) => escapeHtml(v == null || v === '' ? '' : String(v));
+  const kontak = [
+    ident.alamat,
+    ident.telepon ? `Telp. ${ident.telepon}` : '',
+    ident.email,
+    ident.website,
+  ]
+    .filter(Boolean)
+    .map(aman)
+    .join(' · ');
+
+  const statusPerangkat =
+    data.device && data.device.online ? 'ON' : data.device ? 'OFF' : '—';
+
+  const meta = [
+    ['Pasien', p.name || '—'],
+    ['Sesi', `#${s.id}`],
+    ['Waktu pemeriksaan', fmtWaktuLengkap(s.createdAt)],
+    ['Perangkat', statusPerangkat],
+  ];
+
+  box.innerHTML = `
+    <div class="kop-grid">
+      <div class="kop-brand">
+        <img src="${aman(ident.logo || '/logo-spirometry.png')}" alt="" class="kop-logo">
+        <div>
+          <div class="kop-institusi">${aman(ident.institusi || 'Smart Spirometry')}</div>
+          <div class="kop-unit">${aman(ident.unit || 'Laporan Pemeriksaan Fungsi Paru')}</div>
+          <div class="kop-kontak">${kontak}</div>
+        </div>
+      </div>
+      <div class="kop-judul">
+        <h2>LAPORAN HASIL PEMERIKSAAN FUNGSI PARU</h2>
+        <p>Dihasilkan otomatis oleh Smart Spirometry · ${fmtWaktuLengkap(Date.now())}</p>
+      </div>
+    </div>
+    <div class="kop-meta">
+      ${meta
+        .map(
+          ([label, value]) =>
+            `<div><span>${label}</span><strong>${aman(value)}</strong></div>`
+        )
+        .join('')}
+    </div>`;
+}
+
 function renderDiagnosis(data) {
   const box = el('diagnosa-body');
   const s = data.session;
@@ -971,6 +1107,7 @@ function renderDiagnosis(data) {
   // Screen reader diberi tahu saat AI masih bekerja / selesai
   box.setAttribute('aria-busy', s.diagnosisStatus === 'pending' ? 'true' : 'false');
   el('btn-cetak').classList.add('hidden');
+  el('btn-pdf').classList.add('hidden');
 
   if (s.diagnosisStatus === 'pending') {
     box.innerHTML = `
@@ -1018,6 +1155,8 @@ function renderDiagnosis(data) {
   else bukaSebelumnya.add('penjelasan'); // pertama kali: seksi penjelasan terbuka
 
   el('btn-cetak').classList.remove('hidden');
+  el('btn-pdf').classList.remove('hidden');
+  renderKopLaporan(data);
 
   const q = diag.qualityMetrics || {};
   const interp = diag.interpretation || {};
@@ -1353,12 +1492,47 @@ async function simulasiTiupan() {
   }
 }
 
+/* ───────────────── Unduh PDF ───────────────── */
+
+let judulSebelumPdf = null;
+let timerSebelumPdf = null;
+
+/** Buka dialog cetak dengan kop laporan. Pilih "Save as PDF" untuk mengunduh. */
+function unduhPdf() {
+  if (!state.data || !state.data.diagnosis) return;
+
+  renderKopLaporan(state.data);
+  judulSebelumPdf = document.title;
+  document.title = `Laporan Smart Spirometry - ${state.data.session.patient.name}`;
+
+  // Hentikan polling sementara supaya isi laporan tidak berubah saat dicetak.
+  timerSebelumPdf = state.timer;
+  if (state.timer) {
+    clearInterval(state.timer);
+    state.timer = null;
+  }
+
+  document.body.classList.add('mode-pdf');
+  window.print();
+}
+
 /* ───────────────── Util ───────────────── */
 
 function fmtTime(value) {
   if (!value) return '—';
   const d = new Date(value);
   return isNaN(d) ? '—' : d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+function fmtWaktuLengkap(value) {
+  if (!value) return '—';
+  const d = new Date(value);
+  return isNaN(d)
+    ? '—'
+    : d.toLocaleString('id-ID', {
+        day: '2-digit', month: 'short', year: 'numeric',
+        hour: '2-digit', minute: '2-digit',
+      });
 }
 
 function escapeHtml(str) {
@@ -1371,6 +1545,7 @@ function escapeHtml(str) {
 
 // Saat dicetak, semua rincian harus ikut tercetak meski sedang dilipat.
 window.addEventListener('beforeprint', () => {
+  if (state.data && state.data.diagnosis) renderKopLaporan(state.data);
   document.querySelectorAll('#diagnosa-body details.lap').forEach((d) => {
     d.dataset.sebelumCetak = d.open ? '1' : '0';
     d.open = true;
@@ -1381,6 +1556,17 @@ window.addEventListener('afterprint', () => {
     d.open = d.dataset.sebelumCetak === '1';
     delete d.dataset.sebelumCetak;
   });
+
+  document.body.classList.remove('mode-pdf');
+  if (judulSebelumPdf) {
+    document.title = judulSebelumPdf;
+    judulSebelumPdf = null;
+  }
+  if (timerSebelumPdf) {
+    state.timer = timerSebelumPdf;
+    timerSebelumPdf = null;
+    startPolling();
+  }
 });
 
 /* ───────────────── Start ───────────────── */

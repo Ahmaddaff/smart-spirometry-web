@@ -122,6 +122,17 @@ function maybeTriggerDiagnosis(sessionId, attemptCount) {
   });
 }
 
+/** State sesi + status perangkat untuk dipakai dashboard. */
+async function stateWithDevice(sessionId) {
+  const state = await db.getSessionState(sessionId);
+  if (!state) return null;
+  const device = await db.getDeviceStatus(
+    state.session.deviceId,
+    config.device.onlineWindowMs
+  );
+  return { ...state, device, attemptsRequired: config.session.attemptsRequired };
+}
+
 // ------------------------------------------------------------------
 // Endpoint
 // ------------------------------------------------------------------
@@ -145,8 +156,47 @@ app.get('/api/health', async (req, res) => {
       })),
     },
     session: config.session,
+    device: { onlineWindowMs: config.device.onlineWindowMs },
     allowSimulate: config.allowSimulate,
   });
+});
+
+/**
+ * Heartbeat dari ESP8266 / perangkat keras.
+ * Kirim POST ini tiap 5-10 detik saat alat menyala supaya indikator ON.
+ * Setiap POST /api/data juga otomatis dihitung sebagai heartbeat.
+ */
+app.post('/api/device/heartbeat', async (req, res) => {
+  const deviceId = String(
+    req.body.deviceId || req.body.device_id || 'SPIRO-01'
+  ).trim().slice(0, 50);
+  if (!deviceId) return fail(res, 400, 'device_id wajib diisi.');
+
+  try {
+    const status = await db.touchDevice(deviceId);
+    res.json({
+      ok: true,
+      ...status,
+      onlineWindowMs: config.device.onlineWindowMs,
+    });
+  } catch (err) {
+    console.error('POST /api/device/heartbeat:', err.message);
+    fail(res, 500, err.message);
+  }
+});
+
+app.get('/api/device/status', async (req, res) => {
+  const deviceId = String(
+    req.query.device_id || req.query.deviceId || 'SPIRO-01'
+  ).trim().slice(0, 50);
+  try {
+    res.json({
+      deviceId,
+      ...(await db.getDeviceStatus(deviceId, config.device.onlineWindowMs)),
+    });
+  } catch (err) {
+    fail(res, 500, err.message);
+  }
 });
 
 // Buat pasien + sesi pengujian baru
@@ -159,12 +209,11 @@ app.post('/api/sessions', async (req, res) => {
     const targetPef = predictPef(patient);
 
     const sessionId = await db.createSession({ patient, deviceId, targetPef });
-    const state = await db.getSessionState(sessionId);
 
     console.log(
       `[SESI] #${sessionId} dibuat untuk ${patient.name} (target ${targetPef} L/min, ${deviceId})`
     );
-    res.status(201).json({ ...state, attemptsRequired: config.session.attemptsRequired });
+    res.status(201).json(await stateWithDevice(sessionId));
   } catch (err) {
     console.error('POST /api/sessions:', err);
     fail(res, 500, err.message);
@@ -176,8 +225,7 @@ app.get('/api/session/active', async (req, res) => {
   try {
     const row = await db.getActiveSession(req.query.device_id);
     if (!row) return fail(res, 404, 'Tidak ada sesi aktif.');
-    const state = await db.getSessionState(row.id);
-    res.json({ ...state, attemptsRequired: config.session.attemptsRequired });
+    res.json(await stateWithDevice(row.id));
   } catch (err) {
     fail(res, 500, err.message);
   }
@@ -198,17 +246,16 @@ function needsDiagnosis(state) {
 // Status lengkap satu sesi (dipolling dashboard)
 app.get('/api/session/:id/state', async (req, res) => {
   try {
-    let state = await db.getSessionState(req.params.id);
+    const state = await db.getSessionState(req.params.id);
     if (!state) return fail(res, 404, 'Sesi tidak ditemukan.');
 
     // Di serverless, pekerjaan yang dijalankan setelah respons bisa terpotong.
     // Karena itu diagnosa juga dipastikan berjalan di request polling ini.
     if (needsDiagnosis(state)) {
       await runDiagnosis(req.params.id);
-      state = (await db.getSessionState(req.params.id)) || state;
     }
 
-    res.json({ ...state, attemptsRequired: config.session.attemptsRequired });
+    res.json(await stateWithDevice(req.params.id));
   } catch (err) {
     fail(res, 500, err.message);
   }
@@ -224,6 +271,7 @@ app.post('/api/data', async (req, res) => {
   try {
     let sessionId = Number(req.body.session_id || req.body.sessionId);
     const deviceId = String(req.body.device_id || 'SPIRO-01').slice(0, 50);
+    await db.touchDevice(deviceId);
 
     if (!sessionId) {
       const active = await db.getActiveSession(deviceId);
@@ -271,8 +319,7 @@ app.post('/api/session/:id/diagnose', async (req, res) => {
     const result = await runDiagnosis(req.params.id);
     if (!result) return fail(res, 502, 'Diagnosa gagal dijalankan.');
 
-    const fresh = await db.getSessionState(req.params.id);
-    res.json({ ...fresh, attemptsRequired: config.session.attemptsRequired });
+    res.json(await stateWithDevice(req.params.id));
   } catch (err) {
     fail(res, 500, err.message);
   }
@@ -282,8 +329,7 @@ app.post('/api/session/:id/complete', async (req, res) => {
   try {
     const row = await db.completeSession(req.params.id);
     if (!row) return fail(res, 404, 'Sesi tidak ditemukan.');
-    const state = await db.getSessionState(req.params.id);
-    res.json({ ...state, attemptsRequired: config.session.attemptsRequired });
+    res.json(await stateWithDevice(req.params.id));
   } catch (err) {
     fail(res, 500, err.message);
   }
@@ -293,8 +339,7 @@ app.post('/api/session/:id/reset', async (req, res) => {
   try {
     const row = await db.resetSession(req.params.id);
     if (!row) return fail(res, 404, 'Sesi tidak ditemukan.');
-    const state = await db.getSessionState(req.params.id);
-    res.json({ ...state, attemptsRequired: config.session.attemptsRequired });
+    res.json(await stateWithDevice(req.params.id));
   } catch (err) {
     fail(res, 500, err.message);
   }
@@ -351,8 +396,7 @@ app.post('/api/simulate', async (req, res) => {
 
     maybeTriggerDiagnosis(sessionId, last ? last.attemptCount : 0);
 
-    const fresh = await db.getSessionState(sessionId);
-    res.json({ ...fresh, attemptsRequired: config.session.attemptsRequired });
+    res.json(await stateWithDevice(sessionId));
   } catch (err) {
     console.error('POST /api/simulate:', err.message);
     fail(res, 500, err.message);

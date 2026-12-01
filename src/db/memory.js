@@ -20,6 +20,7 @@ const store = {
   sessions: [],
   logs: [],
   diagnoses: [],
+  heartbeats: new Map(),
   seq: { patient: 0, session: 0, log: 0, diagnosis: 0 },
 };
 
@@ -38,6 +39,23 @@ async function init() {
 
 async function health() {
   return { ok: true, driver: 'memory' };
+}
+
+async function touchDevice(deviceId, at = Date.now()) {
+  const id = String(deviceId || '').trim().slice(0, 50);
+  if (!id) return null;
+  store.heartbeats.set(id, at);
+  return { deviceId: id, lastSeenAt: at };
+}
+
+async function getDeviceStatus(deviceId, maxAgeMs = 20000) {
+  const id = String(deviceId || '').trim().slice(0, 50);
+  if (!id) return { online: false, lastSeenAt: null };
+  const lastSeenAt = store.heartbeats.get(id) || null;
+  return {
+    online: lastSeenAt != null && Date.now() - lastSeenAt <= maxAgeMs,
+    lastSeenAt,
+  };
 }
 
 async function createSession({ patient, deviceId, targetPef }) {
@@ -315,6 +333,8 @@ async function listSessions(limit = 20) {
 module.exports = {
   init,
   health,
+  touchDevice,
+  getDeviceStatus,
   createSession,
   getSessionState,
   getSessionRow,

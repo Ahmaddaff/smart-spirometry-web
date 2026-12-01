@@ -231,7 +231,7 @@ Sejak 1 Desember 2026, API resmi MiniMax/HY/Kimi/DeepSeek **tidak punya free tie
 |---|---|---|---|
 | **MiniMax M3.1 Flash** | **NVIDIA NIM** → `minimaxai/minimax-m3.1-flash` | Halaman model berlabel **“Free Endpoint”**; key gratis di <https://build.nvidia.com>, tanpa kartu. Base URL `https://integrate.api.nvidia.com/v1`. | ✅ **Cadangan 1 (default)** |
 | MiniMax M3.1 Flash | Tokenator → `free-minimax-m3.1-flash` | 4 jt token + 50 request/hari, reset 00:00 UTC. Gateway pihak ketiga. | ⚠️ Alternatif |
-| Google Gemini Flash | AI Studio free tier | Tanpa kartu; limit dinamis per project. | ✅ **Cadangan 2 (default)** |
+| Google Gemini Flash | AI Studio free tier | Tanpa kartu; limit dinamis per project. Model `gemini-3.8-flash`. | ✅ **Cadangan 2 (default)** |
 
 Hy4 flash hanya dapat 1 jt token trial (sekali pakai). Kimi butuh top up min. $1 dan Tier0 cuma 3 RPM. DeepSeek berbayar sejak token pertama.
 
@@ -274,6 +274,8 @@ Model ID yang dipakai aplikasi sudah tepat: `minimaxai/minimax-m3.1-flash`. Jang
 | 4 | Tempel ke `GEMINI_API_KEY` di `.env` dan di Environment Variables Vercel |
 
 Tidak perlu kartu kredit untuk free tier. Perlu diingat: pada free tier, Google dapat memakai data request untuk meningkatkan produk — itu alasan Gemini jadi cadangan kedua, bukan pertama.
+
+Aplikasi memakai `gemini-3.8-flash` dengan `reasoning_effort: low`. Model lama `gemini-2.5-flash` kini ditolak untuk akun baru dengan pesan 404 *“no longer available to new users”* — jangan dipakai. Bila `gemini-3.8-flash` sedang 503 karena high demand, sistem otomatis lanjut ke mode aturan sampai permintaan berikutnya.
 
 Urutan fallback bisa diubah lewat `AI_FALLBACKS`, misalnya `gemini,minimax-nim`. Provider tanpa API key otomatis dilewati. Bila semua gagal, sistem jatuh ke `mode: rule` dengan catatan error di laporan. Tokenator bisa dipakai dengan `AI_FALLBACKS=tokenator,gemini` + `TOKENATOR_API_KEY`.
 

@@ -46,7 +46,11 @@ const PROVIDER_PRESETS = {
   gemini: {
     label: 'Google Gemini',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
-    model: 'gemini-2.5-flash',
+    // gemini-2.5-flash sudah ditolak untuk akun baru (404).
+    // Error resminya menyarankan gemini-3.8-flash.
+    model: 'gemini-3.8-flash',
+    // 3.8 Flash tidak mendukung "minimal"; "low" adalah level terendah.
+    reasoningEffort: 'low',
     keyVars: ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'AI_API_KEY'],
   },
   groq: {
@@ -154,6 +158,7 @@ function resolveProvider(providerName, { applyOverrides = false } = {}) {
       model: 'rule-engine',
       apiKey: '',
       keyFrom: null,
+      reasoningEffort: null,
       timeoutMs: int(env.AI_TIMEOUT_MS, 90000),
       thinking: false,
     };
@@ -176,6 +181,7 @@ function resolveProvider(providerName, { applyOverrides = false } = {}) {
     model: (applyOverrides && env.AI_MODEL) || preset.model,
     apiKey: key,
     keyFrom: from,
+    reasoningEffort: preset.reasoningEffort || null,
     timeoutMs: Math.min(int(env.AI_TIMEOUT_MS, 90000), PRIMARY_TIMEOUT_CAP),
     // Model Flash GLM punya mode "thinking" yang memakan 20-40 detik.
     // Untuk diagnosa terstruktur seperti ini hasilnya tidak berbeda jauh,

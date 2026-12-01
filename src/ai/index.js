@@ -153,6 +153,12 @@ async function chatCompletion({ messages, timeoutMs, providerConfig = config.ai 
     payload.thinking = { type: providerConfig.thinking ? 'enabled' : 'disabled' };
   }
 
+  // Gemini 3.x Flash punya thinking aktif secara default. "low" adalah level
+  // terendah yang didukung gemini-3.8-flash (minimal tidak didukung).
+  if (provider === 'gemini' && providerConfig.reasoningEffort) {
+    payload.reasoning_effort = providerConfig.reasoningEffort;
+  }
+
   try {
     const res = await fetch(`${baseUrl}/chat/completions`, {
       method: 'POST',

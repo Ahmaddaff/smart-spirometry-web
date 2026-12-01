@@ -10,8 +10,8 @@ Dashboard web untuk sistem IoT spirometer (ESP8266) dengan **diagnosa otomatis b
 |---|---|
 | **Multi-pasien** | Setiap sesi terikat ke satu pasien (nama, usia, gender, tinggi, berat). Tidak lagi memakai `patient_id = 1` global. |
 | **Diagnosa AI otomatis** | Setelah `ATTEMPTS_REQUIRED` tiupan (default **3**), diagnosa langsung dijalankan dan tampil di dashboard tanpa klik apa pun. |
-| **Zona berbasis target pasien** | Zona hijau/kuning/merah dihitung dari % PEF terhadap nilai prediksi pasien, bukan ambang tetap. |
-| **Pemisahan tiupan otomatis** | Satu tiupan dipisahkan dari tiupan berikutnya berdasarkan jeda waktu **atau** saat tekanan turun kembali ke baseline. Aman untuk alat yang mengirim 1 nilai per tiupan maupun yang streaming. |
+| **Dua sumber zona** | **Indikator utama** = zona yang dikirim alat (menyamakan dengan LED, ambang 500/800 L/min). **Klasifikasi klinis** = zona relatif terhadap % PEF terhadap target prediksi pasien. Keduanya ditampilkan berdampingan. |
+| **Pemisahan tiupan otomatis** | Satu tiupan dipisahkan dari tiupan berikutnya berdasarkan jeda waktu **atau** saat tekanan turun kembali ke baseline. Aman untuk alat yang mengirim 1 nilai per tiupan maupun yang streaming. Payload berstatus `status` (dari firmware ESP8266) selalu dihitung sebagai tiupan baru. |
 | **Dua driver database** | `memory` (langsung jalan, tanpa setup) dan `mysql` (Aiven/XAMPP) dengan migrasi otomatis. |
 | **Fallback tanpa API key** | Jika AI tidak tersedia, sistem tetap memberi diagnosa berbasis aturan persentase PEF. |
 | **Mode simulasi** | Tombol "Simulasi 3 Tiupan" untuk demo tanpa alat fisik. |
@@ -172,6 +172,33 @@ if (millis() - lastHeartbeat >= HEARTBEAT_INTERVAL) {
 
 Kode LED zona pada alat tidak perlu diubah; heartbeat hanya memberi tahu website
 bahwa perangkat sedang menyala.
+
+### Menyamakan indikator website dengan firmware ESP8266
+
+Firmware `hardware/esp8266_smart_spirometry.ino` mengirim **satu `POST /api/data` per
+tiupan yang sudah selesai**, dengan payload:
+
+```json
+{ "device_id": "SPIRO-01", "pressure": 610, "status": "Zona Kuning" }
+```
+
+Server dan dashboard mengikuti kontrak tersebut:
+
+| Aspek | Perilaku |
+|---|---|
+| Pengelompokan tiupan | Payload yang membawa `status` **selalu** dihitung sebagai tiupan baru, jadi grafik berisi tepat sejumlah tiupan nyata (tidak digabung). |
+| Indikator utama | `status` dari perangkat menjadi **indikator utama** di kartu PEF, badge, dan warna titik grafik — sama persis dengan LED alat. |
+| Klasifikasi klinis | Zona relatif terhadap target prediksi pasien tetap tersedia sebagai baris kedua di bawah badge utama. |
+| Threshold absolut | `500` L/min (Zona Merah) dan `800` L/min (Zona Kuning) di `src/spirometry.js` **harus sama** dengan konstanta di sketch Arduino. |
+
+Bila perangkat tidak mengirim `status` (simulator atau firmware lama), zona utama
+kembali ke klasifikasi relatif terhadap target pasien, dan ambang LED alat ditampilkan
+sebagai informasi tambahan — supaya data simulasi tidak salah dibaca sebagai kondisi
+klinis yang serius.
+
+Toleransi timestamp: firmware mengirim tiupan sesaat setelah selesai meniup; server
+menghitung jeda antar tiupan memakai `ATTEMPT_GAP_SECONDS` (default 6 detik) sebagai
+cadangan untuk perangkat yang mengirim data secara bertahap.
 
 ### Unduh hasil diagnosa sebagai PDF
 
@@ -428,7 +455,8 @@ Contoh keluaran: `variabilitas 20,7% · 2 terbaik 8,6% · tren meningkat · ATS 
 
 ### Catatan klinis penting
 
-- Zona hanya menyatakan **capaian terhadap prediksi** (hijau ≥80%, kuning 50-79%, merah <50%). Zona **tidak** menyebut pola obstruktif/restriktif — penentuan pola ada di `interpretation.pattern` dan tetap bersifat dugaan karena FEV1/FVC tidak diukur.
+- Ada **dua zona** yang ditampilkan. Zona utama diambil dari `status` yang dikirim alat dan mencerminkan ambang absolut firmware (hijau ≥800, kuning 500-799, merah <500 L/min) — ini meniru lampu LED alat, **bukan** penilaian klinis. Zona relatif terhadap target prediksi pasien (hijau ≥80%, kuning 50-79%, merah <50%) adalah klasifikasi klinis dan selalu ditampilkan sebagai baris kedua. Kedua zona **tidak** menyebut pola obstruktif/restriktif — penentuan pola ada di `interpretation.pattern` dan tetap bersifat dugaan karena FEV1/FVC tidak diukur.
+- Ambang zona absolut (500/800 L/min) berasal dari firmware dan bersifat **umum**; ia tidak memperhitungkan tinggi badan, usia, atau jenis kelamin. Untuk penilaian per-pasien, selalu bandingkan dengan zona relatif terhadap target.
 - Prompt secara eksplisit melarang AI menegakkan diagnosis pasti dan meresepkan obat.
 
 ---
@@ -441,6 +469,7 @@ Isi data pasien  ->  sesi aktif + PEF prediksi dihitung
 Alat kirim tiupan (POST /api/data)
         |
 Server mengelompokkan jadi "tiupan ke-N" + update PEF terbaik & zona
+(payload berstatus `status` = satu tiupan utuh, selalu tiupan baru)
         |
 Tiupan ke-3 tercapai  ->  diagnosa AI jalan di background
         |
@@ -461,6 +490,26 @@ Content-Type: application/json
 ```
 
 `session_id` opsional. Bila tidak dikirim, server memakai sesi aktif terakhir untuk device tersebut.
+
+Respons `POST /api/data`:
+
+```json
+{
+  "message": "Data tersimpan.",
+  "sessionId": 1,
+  "attemptNo": 3,
+  "attemptCount": 3,
+  "attemptsRequired": 3,
+  "pefBest": 840,
+  "pct": 226.9,
+  "zone": "Zona Hijau",
+  "deviceZone": "Zona Hijau",
+  "deviceZoneKey": "hijau"
+}
+```
+
+`zone` adalah klasifikasi relatif terhadap target (klinis), sedangkan `deviceZone` /
+`deviceZoneKey` adalah zona dari `status` yang dikirim alat (menyamakan dengan LED).
 
 | Method | Endpoint | Fungsi |
 |---|---|---|

@@ -8,7 +8,7 @@
 
 const mysql = require('mysql2/promise');
 const config = require('../config');
-const { percentOfPredicted, zoneFromPercent } = require('../spirometry');
+const { percentOfPredicted, zoneFromPercent, resolveDeviceZone } = require('../spirometry');
 
 // Ambang heuristik untuk memisahkan satu tiupan dari tiupan berikutnya
 const BLOW_BASELINE = 100; // L/min - di bawah ini dianggap sudah berhenti meniup
@@ -119,6 +119,9 @@ async function init() {
   await ensureColumn('patients', 'weight_kg', 'weight_kg FLOAT NULL AFTER height_cm');
   await ensureColumn('test_logs', 'session_id', 'session_id INT NULL AFTER id');
   await ensureColumn('test_logs', 'attempt_no', 'attempt_no INT NOT NULL DEFAULT 1');
+  // Kolom zona yang dikirim perangkat (LED alat). ensured juga untuk
+  // database lama yang belum punya kolom ini sama sekali.
+  await ensureColumn('test_logs', 'zone_status', 'zone_status VARCHAR(20) NULL');
   // Penanda kapan diagnosa mulai dikerjakan - dipakai mendeteksi proses
   // yang mati di tengah jalan (umum pada serverless).
   await ensureColumn('sessions', 'diagnosis_started_at', 'diagnosis_started_at TIMESTAMP NULL');
@@ -274,12 +277,20 @@ async function addSample({ sessionId, deviceId, pressure, deviceZone, gapSeconds
     sessionId,
   ]);
 
+  const devZone = resolveDeviceZone(deviceZone, pressure);
+
   return {
     attemptCount: Number(agg.attempt_count),
     pefBest: Number(agg.pef_best),
     pct,
     zone,
     attemptNo,
+    // Zona yang dikirim perangkat (LED alat) agar endpoint /api/data
+    // melaporkan penilaian yang sama dengan yang tampil di alat.
+    // Bila status tidak dikirim, zona diturunkan dari ambang absolut
+    // firmware agar tetap konsisten dengan LED alat.
+    deviceZone: devZone.label,
+    deviceZoneKey: devZone.key,
   };
 }
 
@@ -288,7 +299,7 @@ async function getSessionState(id) {
   if (!session) return null;
 
   const [logs] = await pool.query(
-    `SELECT attempt_no, pressure, created_at
+    `SELECT attempt_no, pressure, zone_status, created_at
        FROM test_logs WHERE session_id = ?
       ORDER BY attempt_no ASC, pressure DESC`,
     [id]
@@ -302,12 +313,20 @@ async function getSessionState(id) {
   const attempts = [...byAttempt.values()].map((log) => {
     const pct = percentOfPredicted(log.pressure, session.target_pef);
     const zone = zoneFromPercent(pct);
+    // Zona yang dikirim perangkat (LED alat) disimpan terpisah supaya
+    // dashboard dan indikator hardware bisa dibandingkan. Bila perangkat
+    // tidak mengirim status, zona diturunkan dari ambang absolut yang sama
+    // dengan firmware.
+    const dev = resolveDeviceZone(log.zone_status, log.pressure);
     return {
       attemptNo: log.attempt_no,
       pressure: Number(log.pressure),
       pct,
       zone: zone.short,
       zoneKey: zone.key,
+      deviceZone: dev.label,
+      deviceZoneKey: dev.key,
+      deviceZoneFromDevice: dev.fromDevice,
       at: log.created_at,
     };
   });
@@ -329,6 +348,13 @@ async function getSessionState(id) {
   const pct = Number(session.pct_predicted) || 0;
   const zone = zoneFromPercent(pct);
 
+  // Zona yang dilaporkan perangkat pada tiupan terbaik (LED alat).
+  const bestAttempt = attempts.reduce(
+    (best, a) => (best === null || a.pressure > best.pressure ? a : best),
+    null
+  );
+  const deviceZoneKey = bestAttempt ? bestAttempt.deviceZoneKey : null;
+
   return {
     session: {
       id: session.id,
@@ -339,6 +365,9 @@ async function getSessionState(id) {
       zone: session.zone,
       zoneKey: zone.key,
       zoneLabel: zone.label,
+      deviceZone: bestAttempt ? bestAttempt.deviceZone : null,
+      deviceZoneKey,
+      deviceZoneFromDevice: bestAttempt ? bestAttempt.deviceZoneFromDevice : false,
       attemptCount: Number(session.attempt_count),
       status: session.status,
       diagnosisStatus: session.diagnosis_status,

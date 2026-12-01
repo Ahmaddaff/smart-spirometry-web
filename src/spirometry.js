@@ -65,6 +65,72 @@ function severityFromPercent(pct) {
   return 'Sangat Berat';
 }
 
+/**
+ * Normalisasi status zona yang dikirim firmware (mis. "Zona Hijau").
+ * Mengembalikan key zona ('hijau' | 'kuning' | 'merah') atau null.
+ *
+ * Firmware Arduino hanya mengenal tiga nilai status, jadi pemetaan ini
+ * dipakai untuk menampilkan indikator yang sama persis dengan LED alat.
+ */
+function zoneKeyFromDeviceStatus(status) {
+  if (!status) return null;
+  const s = String(status).toLowerCase();
+  if (s.includes('hijau') || s.includes('green')) return 'hijau';
+  if (s.includes('kuning') || s.includes('yellow')) return 'kuning';
+  if (s.includes('merah') || s.includes('red')) return 'merah';
+  return null;
+}
+
+/**
+ * Ambang zona absolut L/min yang dipakai firmware Arduino.
+ * Nilainya harus sama dengan konstanta di
+ * hardware/esp8266_smart_spirometry.ino agar LED alat dan dashboard
+ * tidak berbeda penilaian.
+ */
+const ZONE_ABSOLUT = { merah: 500, kuning: 800 };
+
+/**
+ * Zona dari nilai absolut (menyamakan dengan firmware) - dipakai sebagai
+ * sumber nilai utama indikator perangkat, sementara zona relatif dipakai
+ * untuk klasifikasi klinis terhadap target prediksi pasien.
+ */
+function zoneFromAbsolute(pef) {
+  const v = Number(pef);
+  if (!Number.isFinite(v) || v <= 0) {
+    return { key: 'menunggu', label: 'Menunggu Data...', short: 'Menunggu' };
+  }
+  if (v < ZONE_ABSOLUT.merah) return { key: 'merah', label: 'ZONA MERAH (Risiko Tinggi)', short: 'Zona Merah' };
+  if (v < ZONE_ABSOLUT.kuning) return { key: 'kuning', label: 'ZONA KUNING (Perlu Perhatian)', short: 'Zona Kuning' };
+  return { key: 'hijau', label: 'ZONA HIJAU (Normal)', short: 'Zona Hijau' };
+}
+
+/** Nama singkat zona untuk dipakai sebagai badge di antarmuka. */
+const ZONE_SHORT = { merah: 'Zona Merah', kuning: 'Zona Kuning', hijau: 'Zona Hijau' };
+
+/**
+ * Zona perangkat untuk sebuah tiupan.
+ *
+ * Prioritas utama adalah status yang dikirim firmware (menyamakan dengan
+ * LED alat). Bila perangkat tidak mengirim status - misalnya firmware lama
+ * atau simulator - zona dihitung sendiri dari ambang absolut yang sama
+ * dengan firmware, supaya dashboard tetap konsisten dengan alat.
+ *
+ * @returns {{key: string, label: string|null, short: string, fromDevice: boolean}}
+ */
+function resolveDeviceZone(status, pef) {
+  const key = zoneKeyFromDeviceStatus(status);
+  if (key) {
+    return { key, label: ZONE_SHORT[key], short: ZONE_SHORT[key], fromDevice: true };
+  }
+  const derived = zoneFromAbsolute(pef);
+  return {
+    key: derived.key,
+    label: derived.key === 'menunggu' ? null : derived.short,
+    short: derived.short,
+    fromDevice: false,
+  };
+}
+
 /** Indeks Massa Tubuh (kg/m2) - opsional, hanya pelengkap konteks AI. */
 function bmi({ weightKg, heightCm }) {
   const w = Number(weightKg);
@@ -162,6 +228,9 @@ module.exports = {
   predictPef,
   percentOfPredicted,
   zoneFromPercent,
+  zoneFromAbsolute,
+  zoneKeyFromDeviceStatus,
+  resolveDeviceZone,
   severityFromPercent,
   bmi,
   analyzeAttempts,

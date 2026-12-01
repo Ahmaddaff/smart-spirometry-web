@@ -281,12 +281,18 @@ app.post('/api/data', async (req, res) => {
       sessionId = active.id;
     }
 
+    const deviceZone = req.body.status || req.body.zone || null;
+
     const result = await db.addSample({
       sessionId,
       deviceId,
       pressure,
-      deviceZone: req.body.status || req.body.zone || null,
+      deviceZone,
       gapSeconds: config.session.attemptGapSeconds,
+      // Firmware hanya mengirim payload lengkap (beserta status zona) satu
+      // kali per tiupan yang sudah selesai. Payload seperti ini selalu
+      // dihitung sebagai tiupan baru agar grafik sesuai jumlah tiupan nyata.
+      forceNewAttempt: Boolean(deviceZone),
     });
 
     maybeTriggerDiagnosis(sessionId, result.attemptCount);
@@ -299,7 +305,11 @@ app.post('/api/data', async (req, res) => {
       attemptsRequired: config.session.attemptsRequired,
       pefBest: result.pefBest,
       pct: result.pct,
+      // `zone` = klasifikasi relatif terhadap target prediksi (klinis).
       zone: result.zone,
+      // `deviceZone` = zona absolut sesuai LED alat (500 / 800 L/min).
+      deviceZone: result.deviceZone || null,
+      deviceZoneKey: result.deviceZoneKey || null,
     });
   } catch (err) {
     console.error('POST /api/data:', err.message);

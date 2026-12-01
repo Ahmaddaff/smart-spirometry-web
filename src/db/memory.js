@@ -9,7 +9,7 @@
  * supaya server.js tidak peduli driver mana yang aktif.
  */
 
-const { percentOfPredicted, zoneFromPercent } = require('../spirometry');
+const { percentOfPredicted, zoneFromPercent, resolveDeviceZone } = require('../spirometry');
 
 // Ambang heuristik untuk memisahkan satu tiupan dari tiupan berikutnya
 const BLOW_BASELINE = 100; // L/min - di bawah ini dianggap sudah berhenti meniup
@@ -156,6 +156,8 @@ async function addSample({ sessionId, deviceId, pressure, deviceZone, gapSeconds
   session.pct_predicted = percentOfPredicted(session.pef_best, session.target_pef);
   session.zone = zoneFromPercent(session.pct_predicted).short;
 
+  const devZone = resolveDeviceZone(deviceZone, pressure);
+
   return {
     sample: clone(logRow),
     attemptNo,
@@ -163,6 +165,12 @@ async function addSample({ sessionId, deviceId, pressure, deviceZone, gapSeconds
     pefBest: session.pef_best,
     pct: session.pct_predicted,
     zone: session.zone,
+    // Zona yang dikirim perangkat (LED alat) dikembalikan kembali agar
+    // endpoint /api/data bisa melaporkan penilaian yang sama dengan alat.
+    // Bila status tidak dikirim, zona diturunkan dari ambang absolut
+    // firmware agar hasilnya tetap konsisten dengan LED alat.
+    deviceZone: devZone.label,
+    deviceZoneKey: devZone.key,
   };
 }
 
@@ -189,12 +197,20 @@ async function getSessionState(id) {
     .map((log) => {
       const pct = percentOfPredicted(log.pressure, session.target_pef);
       const zone = zoneFromPercent(pct);
+      // Zona yang dikirim perangkat (LED alat) disimpan terpisah supaya
+      // dashboard dan indikator hardware bisa dibandingkan. Bila perangkat
+      // tidak mengirim status, zona diturunkan dari ambang absolut yang sama
+      // dengan firmware.
+      const dev = resolveDeviceZone(log.device_zone, log.pressure);
       return {
         attemptNo: log.attempt_no,
         pressure: log.pressure,
         pct,
         zone: zone.short,
         zoneKey: zone.key,
+        deviceZone: dev.label,
+        deviceZoneKey: dev.key,
+        deviceZoneFromDevice: dev.fromDevice,
         at: log.created_at,
       };
     });
@@ -202,6 +218,13 @@ async function getSessionState(id) {
   const diagnosis = store.diagnoses
     .filter((d) => d.session_id === session.id)
     .sort((a, b) => b.id - a.id)[0];
+
+  // Zona yang dilaporkan perangkat pada tiupan terbaik (LED alat).
+  const bestAttempt = attempts.reduce(
+    (best, a) => (best === null || a.pressure > best.pressure ? a : best),
+    null
+  );
+  const deviceZoneKey = bestAttempt ? bestAttempt.deviceZoneKey : null;
 
   return {
     session: {
@@ -213,6 +236,9 @@ async function getSessionState(id) {
       zone: session.zone,
       zoneKey: zoneFromPercent(session.pct_predicted).key,
       zoneLabel: zoneFromPercent(session.pct_predicted).label,
+      deviceZone: bestAttempt ? bestAttempt.deviceZone : null,
+      deviceZoneKey,
+      deviceZoneFromDevice: bestAttempt ? bestAttempt.deviceZoneFromDevice : false,
       attemptCount: session.attempt_count,
       status: session.status,
       diagnosisStatus: session.diagnosis_status,

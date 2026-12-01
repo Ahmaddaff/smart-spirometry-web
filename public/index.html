@@ -602,6 +602,7 @@
         <div id="zone-badge" class="zone zone-menunggu w-full text-center py-3 rounded-xl font-bold text-[13px]">
           Menunggu Data…
         </div>
+        <p id="zone-relatif" class="hidden text-[12px] text-sub text-center mt-2 leading-relaxed"></p>
 
         <p id="pef-arti" class="text-[12px] text-sub leading-relaxed mt-3 pt-3 border-t border-line">
           PEF adalah kecepatan maksimum udara saat Anda meniup. Nilainya dibandingkan dengan perkiraan untuk usia dan tinggi Anda.
@@ -616,7 +617,7 @@
         </div>
         <div id="attempt-dots" class="flex items-center justify-center gap-3"></div>
         <p id="attempt-hint" class="text-[12px] text-sub text-center mt-3 leading-relaxed">
-          Menunggu data dari alat…
+          Gunakan tombol simulasi di bawah untuk mencoba.
         </p>
         <button id="btn-simulasi" onclick="simulasiTiupan()" class="hidden w-full mt-3 text-[12px] font-semibold py-2 rounded-lg bg-elev2 hover:bg-elev text-ink2 border border-line transition">
           Simulasi 3 Tiupan (tanpa alat)
@@ -636,6 +637,9 @@
         <div class="flex items-center justify-between mb-3">
           <h3 class="text-[12px] font-bold text-sub uppercase tracking-widest">Grafik PEF per Tiupan</h3>
           <span class="text-[12px] text-sub">garis putus-putus = target</span>
+        </div>
+        <div id="chart-target-info" class="text-[12px] text-sub mb-2">
+          Menunggu data tiupan — garis putus-putus menunjukkan target prediksi.
         </div>
         <div class="relative w-full min-h-[260px] flex-grow">
           <canvas id="chart-pef"></canvas>
@@ -699,18 +703,25 @@
     <div id="diagnosa-body" role="region" aria-live="polite" aria-label="Hasil diagnosa otomatis" aria-busy="false"></div>
   </section>
 
-  <footer class="no-print text-center text-[12px] text-sub2 py-5">
-    <div class="flex flex-col items-center gap-2">
-      <img src="/breathesync-logo.png" alt="BreatheSync" class="w-44 max-w-[70vw] h-auto object-contain">
-      <p class="leading-relaxed">
-        Sistem ini bukan pengganti diagnosis medis
-      </p>
-      <p class="leading-relaxed font-medium text-ink2">
-        BreatheSync · Universitas Amikom Purwokerto
-      </p>
-      <p class="leading-relaxed text-[11px] opacity-90 break-words">
-        +62895421169504 · breathesync@gmail.com · profilesmartspirometry.vercel.app
-      </p>
+  <footer class="no-print py-6">
+    <div class="bg-card border border-line rounded-2xl shadow-[var(--c-shadow)] px-6 py-6 sm:px-10 text-center text-[12px] text-sub2">
+      <div class="flex flex-col items-center gap-3">
+        <img src="/breathesync-logo.png" alt="BreatheSync" class="w-40 max-w-[64vw] h-auto object-contain">
+        <span class="w-24 h-px bg-line" aria-hidden="true"></span>
+        <p class="leading-relaxed max-w-xl mx-auto">
+          Sistem ini bukan pengganti diagnosis medis
+        </p>
+        <p class="leading-relaxed font-semibold text-ink2">
+          BreatheSync · Universitas Amikom Purwokerto
+        </p>
+        <div class="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[11px] opacity-90">
+          <a href="tel:+62895421169504" class="hover:text-accent transition">+62895421169504</a>
+          <span aria-hidden="true">·</span>
+          <a href="mailto:breathesync@gmail.com" class="hover:text-accent transition break-all">breathesync@gmail.com</a>
+          <span aria-hidden="true">·</span>
+          <a href="https://profilesmartspirometry.vercel.app" target="_blank" rel="noopener noreferrer" class="hover:text-accent transition break-all">profilesmartspirometry.vercel.app</a>
+        </div>
+      </div>
     </div>
   </footer>
 </div>
@@ -910,6 +921,24 @@ function zoneClass(key) {
   return { hijau: 'zone-hijau', kuning: 'zone-kuning', merah: 'zone-merah' }[key] || 'zone-menunggu';
 }
 
+/**
+ * Zona utama untuk sebuah tiupan.
+ *
+ * Bila perangkat keras benar-benar mengirim statusnya (sesuai kode Arduino),
+ * zona itulah yang dipakai sebagai indikator utama supaya dashboard dan
+ * LED alat selalu memberikan penilaian yang sama.
+ *
+ * Untuk data simulasi atau firmware lama yang tidak mengirim status, zona
+ * utama kembali ke klasifikasi relatif terhadap target prediksi pasien -
+ * lebih relevan secara klinis, karena ambang 500/800 L/min bersifat umum.
+ */
+function zonaUtamaTiupan(a) {
+  if (a.deviceZoneFromDevice && a.deviceZoneKey) {
+    return { key: a.deviceZoneKey, label: a.deviceZone, dariAlat: true };
+  }
+  return { key: a.zoneKey, label: a.zone, dariAlat: false };
+}
+
 /* Status ON/OFF mengikuti heartbeat terakhir dari perangkat keras. */
 function renderDeviceChip(status) {
   const chip = el('pill-device');
@@ -952,8 +981,38 @@ function render(data) {
   }
 
   const badge = el('zone-badge');
-  badge.className = `zone ${zoneClass(s.zoneKey)} w-full text-center py-3 rounded-xl font-bold text-[13px]`;
-  badge.textContent = s.attemptCount > 0 ? s.zoneLabel : 'Menunggu Data…';
+  // Bila perangkat keras mengirim zona (LED alat), dipakai sebagai indikator
+  // utama supaya dashboard dan hardware memberikan penilaian yang sama.
+  // Tanpa status dari perangkat, dipakai klasifikasi relatif ke target.
+  const dariAlat = Boolean(s.deviceZoneFromDevice && s.deviceZoneKey);
+  const zonaUtama = dariAlat ? s.deviceZoneKey : s.zoneKey;
+  badge.className = `zone ${zoneClass(zonaUtama)} w-full text-center py-3 rounded-xl font-bold text-[13px]`;
+  badge.textContent = s.attemptCount > 0
+    ? (dariAlat ? s.deviceZone : s.zoneLabel)
+    : 'Menunggu Data…';
+
+  // Baris kecil: zona relatif terhadap target pasien (klasifikasi klinis).
+  const boxRelatif = el('zone-relatif');
+  if (boxRelatif) {
+    if (s.attemptCount > 0 && dariAlat && s.deviceZoneKey !== s.zoneKey) {
+      boxRelatif.innerHTML =
+        `Zona alat <span class="font-bold">${s.deviceZone}</span> · ` +
+        ` terhadap target prediksi <span class="font-bold">${s.zoneLabel}</span>`;
+      boxRelatif.classList.remove('hidden');
+    } else if (s.attemptCount > 0 && dariAlat) {
+      boxRelatif.innerHTML = `Sesuai target prediksi: <span class="font-bold">${s.zoneLabel}</span>`;
+      boxRelatif.classList.remove('hidden');
+    } else if (s.attemptCount > 0) {
+      // Tanpa status dari perangkat, ditampilkan nilai ambang LED alat
+      // sebagai informasi tambahan tanpa menggantikan klasifikasi klinis.
+      boxRelatif.innerHTML =
+        `Ambang LED alat (<span class="font-bold">${s.deviceZone || '—'}</span>) · ` +
+        `klasifikasi klinis <span class="font-bold">${s.zoneLabel}</span>`;
+      boxRelatif.classList.remove('hidden');
+    } else {
+      boxRelatif.classList.add('hidden');
+    }
+  }
 
   renderArtiPef(s);
   renderDots(s.attemptCount);
@@ -995,7 +1054,7 @@ function renderDots(count) {
   if (count >= required) {
     hint.innerHTML = '<span class="text-emerald-400 font-semibold">✓ Pengukuran lengkap.</span> Analisa otomatis tersedia di bagian Diagnosa AI.';
   } else if (count === 0) {
-    hint.textContent = 'Tiup ke alat 3 kali, atau gunakan tombol simulasi di bawah untuk mencoba. Hasil diagnosa AI akan muncul di bawah.';
+    hint.textContent = 'Gunakan tombol simulasi di bawah untuk mencoba.';
   } else {
     hint.innerHTML = `Sudah <span class="font-bold text-accent">${count} tiupan</span>. Sisa ${required - count} lagi untuk menghasilkan analisa, hasilnya tampil di bagian Diagnosa AI di bawah.`;
   }
@@ -1024,7 +1083,9 @@ function renderPatient(s) {
       ${item('Tinggi', p.heightCm + ' cm')}
       ${item('Berat', p.weightKg ? p.weightKg + ' kg' : '—')}
     </div>
-    <p class="text-[12px] text-sub mt-2.5">Sesi #${s.id} · mulai ${fmtTime(s.createdAt)}</p>`;
+    <div class="mt-2.5">
+      ${item('Status', s.status === 'active' ? 'Pemeriksaan berlangsung' : 'Selesai')}
+    </div>`;
 }
 
 function renderTable(attempts) {
@@ -1035,13 +1096,19 @@ function renderTable(attempts) {
   }
   tbody.innerHTML = attempts
     .map((a) => {
-      const cls = zoneClass(a.zoneKey);
+      // When the device reports a zone (LED on the tool), that is the primary
+      // indicator. The relative-to-target zone is shown as a secondary badge.
+      const utama = zonaUtamaTiupan(a);
+      const cls = zoneClass(utama.key);
+      const relatif = utama.dariAlat && utama.key !== a.zoneKey
+        ? `<span class="zone ${zoneClass(a.zoneKey)} px-1.5 py-0.5 rounded text-[10px] font-bold ml-1">${a.zone}</span>`
+        : '';
       return `<tr class="hover:bg-elev transition-colors">
         <td class="py-2.5 pr-3 font-bold text-ink2">#${a.attemptNo}</td>
         <td class="py-2.5 px-3 font-mono text-[12px] text-sub">${fmtTime(a.at)}</td>
         <td class="py-2.5 px-3 font-bold text-ink">${a.pressure} <span class="text-[12px] font-normal text-sub">L/min</span></td>
         <td class="py-2.5 px-3 font-semibold ${a.pct >= 80 ? 'text-emerald-400' : a.pct >= 50 ? 'text-amber-400' : 'text-rose-400'}">${a.pct}%</td>
-        <td class="py-2.5 pl-3"><span class="zone ${cls} px-2 py-0.5 rounded-md text-[12px] font-bold">${a.zone}</span></td>
+        <td class="py-2.5 pl-3"><span class="zone ${cls} px-2 py-0.5 rounded-md text-[12px] font-bold">${utama.label}</span>${relatif}</td>
       </tr>`;
     })
     .join('');
@@ -1149,14 +1216,59 @@ function initChart() {
   });
 }
 
+/**
+ * Warna titik sesuai zona utama tiap tiupan.
+ * Bila perangkat mengirim statusnya, warna mengikuti LED alat; untuk data
+ * simulasi, warna mengikuti klasifikasi relatif terhadap target pasien.
+ */
+function warnaTitikZona(attempts) {
+  return attempts.map((a) => {
+    const key = zonaUtamaTiupan(a).key;
+    if (key === 'merah') return '#FB7185';
+    if (key === 'kuning') return '#FBBF24';
+    if (key === 'hijau') return '#34D399';
+    return warnaTema().accent;
+  });
+}
+
 function renderChart(attempts, target) {
   if (!chart) return;
-  chart.data.labels = attempts.map((a) => `Tiupan ${a.attemptNo}`);
-  chart.data.datasets[0].data = attempts.map((a) => a.pressure);
-  chart.data.datasets[1].data = attempts.map(() => target || 0);
+
+  if (attempts.length) {
+    chart.data.labels = attempts.map((a) => `Tiupan ${a.attemptNo}`);
+    chart.data.datasets[0].data = attempts.map((a) => a.pressure);
+    chart.data.datasets[0].pointBackgroundColor = warnaTitikZona(attempts);
+    chart.data.datasets[1].data = attempts.map(() => target || 0);
+    chart.data.datasets[1].borderDash = [6, 5];
+    chart.data.datasets[1].pointRadius = 0;
+  } else {
+    // Belum ada tiupan: garis target tetap digambar agar grafik tidak
+    // tampak kosong dan target langsung terbaca.
+    chart.data.labels = ['', ''];
+    chart.data.datasets[0].data = [null, null];
+    chart.data.datasets[1].data = [target || 0, target || 0];
+    chart.data.datasets[1].borderDash = [];
+    chart.data.datasets[1].pointRadius = 0;
+  }
 
   const max = Math.max(target || 0, ...attempts.map((a) => a.pressure), 300);
   chart.options.scales.y.suggestedMax = Math.ceil((max * 1.15) / 50) * 50;
+
+  // Keterangan target di bawah judul agar grafik langsung bisa dibaca,
+  // termasuk saat belum ada tiupan sama sekali.
+  const info = el('chart-target-info');
+  if (info) {
+    if (attempts.length) {
+      info.innerHTML =
+        `Target prediksi <span class="font-bold">${target || 0} L/min</span> · ` +
+        `terbaik saat ini <span class="font-bold">${Math.max(...attempts.map((a) => a.pressure))} L/min</span>`;
+    } else {
+      info.innerHTML =
+        `Target prediksi <span class="font-bold">${target || 0} L/min</span> · ` +
+        `menunggu tiupan pertama dari alat.`;
+    }
+  }
+
   chart.update();
 }
 

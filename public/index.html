@@ -405,26 +405,34 @@
   /* ── Cetak / simpan PDF ────────────────────────────────────── */
   .kop-laporan { display: none; }
 
-  /* Header utama: tampil normal di posisi dokumen; saat scroll turun dia tetap
-     menempel di atas dengan animasi slide-in. */
+  /* Header utama: tetap berada di alur dokumen saat halaman dibuka (tidak ada
+     ruang kosong), lalu menempel di atas saat di-scroll. Karena memakai sticky,
+     header tidak pernah meninggalkan tempatnya sehingga tidak ada celah di atas. */
   .app-header {
-    position: fixed;
-    top: 0;
-    left: 50%;
-    width: calc(100% - 32px);
-    max-width: 1280px;
+    position: sticky;
+    top: 14px;
     z-index: 50;
-    margin: 16px auto 0;
     border-radius: 20px;
-    transform: translate(-50%, calc(-100% - 30px));
-    transition: transform .35s cubic-bezier(.22, 1, .36, 1), box-shadow .25s ease, background-color .25s ease;
+    background: var(--c-card);
+    transition: box-shadow .3s ease, border-color .3s ease, background-color .3s ease;
   }
   .app-header.menempel {
-    transform: translate(-50%, 0);
-    box-shadow: 0 14px 38px -16px rgba(0,0,0,.35);
+    border-color: var(--c-accent-line);
+    box-shadow: 0 16px 40px -18px rgba(0, 0, 0, .55), 0 2px 10px -4px rgba(0, 0, 0, .25);
+    animation: headerMenempel .32s cubic-bezier(.22, 1, .36, 1);
   }
+  html.light .app-header.menempel {
+    background: #FFFFFF;
+    box-shadow: 0 14px 34px -18px rgba(16, 49, 58, .32), 0 2px 8px -4px rgba(16, 49, 58, .14);
+  }
+  @keyframes headerMenempel {
+    from { transform: translateY(-7px); }
+    to   { transform: translateY(0); }
+  }
+  /* Anchor tidak tertutup header saat lompat lewat #hash */
+  #ringkasan, #grafik, #diagnosa, #kontak { scroll-margin-top: 110px; }
   @media (max-width: 767px) {
-    .app-header { width: calc(100% - 20px); margin-top: 10px; border-radius: 16px; }
+    .app-header { top: 10px; border-radius: 16px; }
   }
   .footer-bs {
     position: relative;
@@ -433,12 +441,15 @@
     overflow: hidden;
   }
   .footer-watermark {
-    overflow: hidden;
-    text-align: center;
-    padding: 14px 6vw 22px;
-    font-size: clamp(52px, 10.5vw, 144px);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: calc(100% - 10vw);
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 14px 0 22px;
+    font-size: clamp(34px, 8.6vw, 118px);
     font-weight: 800;
-    letter-spacing: .12em;
     line-height: 1;
     white-space: nowrap;
     color: color-mix(in srgb, var(--c-line) 30%, transparent);
@@ -447,6 +458,7 @@
     user-select: none;
     text-transform: uppercase;
   }
+  .footer-watermark span { display: block; flex: 0 0 auto; }
   html.light .footer-watermark {
     color: color-mix(in srgb, var(--c-line) 45%, transparent);
     -webkit-text-stroke: 1px rgba(14, 124, 134, .08);
@@ -491,21 +503,6 @@
     border-radius: 9999px;
     background: var(--c-accent);
     box-shadow: 0 0 10px color-mix(in srgb, var(--c-accent) 55%, transparent);
-  }
-  .footer-status {
-    margin-top: 10px;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--c-sub2);
-  }
-  .footer-status span {
-    width: 6px;
-    height: 6px;
-    border-radius: 9999px;
-    background: var(--c-accent);
   }
   .footer-col { max-width: 340px; }
   .footer-col h3 {
@@ -596,24 +593,12 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
+    text-align: center;
     gap: 10px 16px;
     font-size: 11px;
     line-height: 1.6;
     color: var(--c-sub2);
   }
-  .footer-ke-atas {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: var(--c-sub2);
-    font: inherit;
-    cursor: pointer;
-    transition: color .18s ease;
-  }
-  .footer-ke-atas:hover { color: var(--c-accent); }
   .ke-atas {
     position: fixed;
     right: 22px;
@@ -638,7 +623,7 @@
   @media (max-width: 767px) {
     .footer-grid { grid-template-columns: 1fr 1fr; gap: 26px 18px; padding-top: 26px; }
     .footer-brand { grid-column: 1 / -1; }
-    .footer-watermark { font-size: clamp(40px, 10vw, 78px); padding: 16px 5vw 20px; letter-spacing: .1em; }
+    .footer-watermark { font-size: clamp(26px, 7.6vw, 58px); width: calc(100% - 8vw); padding: 16px 0 20px; }
     .footer-logo { width: 200px; }
   }
 
@@ -782,13 +767,13 @@
 </div>
 
 <!-- ══════════════ APLIKASI ══════════════ -->
-<div class="max-w-7xl mx-auto px-4 pt-24 pb-6 w-full flex flex-col gap-5">
+<div class="max-w-7xl mx-auto px-4 py-6 w-full flex flex-col gap-5">
 
   <!-- Kop laporan: hanya ditampilkan saat cetak / simpan PDF -->
   <section id="kop-laporan" class="kop-laporan" aria-hidden="true"></section>
 
   <!-- Header -->
-  <header class="no-print app-header flex flex-col md:flex-row md:items-center justify-between gap-4 bg-card/95 backdrop-blur border border-line shadow-[var(--c-shadow)] px-5 py-4">
+  <header class="no-print app-header flex flex-col md:flex-row md:items-center justify-between gap-4 bg-card border border-line shadow-[var(--c-shadow)] px-5 py-4">
     <div class="flex items-center gap-3.5">
       <img src="/logo-spirometry.png" alt="Logo Smart Spirometry" width="48" height="48"
            class="w-12 h-12 object-contain shrink-0">
@@ -938,7 +923,7 @@
   </section>
 
   <footer class="no-print footer-bs">
-    <div class="footer-watermark" aria-hidden="true">BREATHESYNC</div>
+    <div class="footer-watermark" aria-hidden="true"><span>B</span><span>R</span><span>E</span><span>A</span><span>T</span><span>H</span><span>E</span><span>S</span><span>Y</span><span>N</span><span>C</span></div>
     <div class="footer-watermark-line" aria-hidden="true"></div>
     <div class="footer-grid">
       <div class="footer-brand">
@@ -949,7 +934,6 @@
           untuk membantu pembacaan hasil pemeriksaan peak flow pasien.
         </p>
         <p class="footer-note"><span aria-hidden="true"></span>Sistem ini bukan pengganti diagnosis medis</p>
-        <p class="footer-status"><span aria-hidden="true"></span>sys.status: aktif</p>
       </div>
 
       <div id="kontak" class="footer-col">
@@ -979,7 +963,6 @@
 
     <div class="footer-bottom">
       <p>© 2026 BreatheSync. All rights reserved.</p>
-      <p>Sistem ini bukan pengganti diagnosis medis.</p>
     </div>
   </footer>
 </div>
@@ -1053,15 +1036,11 @@ function keAtas() {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-/* Header sticky: tampil normal saat awal, baru menempel saat scroll turun. */
-let lastScrollY = 0;
+/* Header sticky: tampil normal di alur dokumen saat awal, lalu menempel saat scroll. */
 function perbaruiHeaderDanTombolAtas() {
   const y = window.scrollY;
   const header = document.querySelector('.app-header');
-  if (header) {
-    // tampilkan header menempel setelah scroll melewati tinggi header (sekitar 120px)
-    header.classList.toggle('menempel', y > 100);
-  }
+  if (header) header.classList.toggle('menempel', y > 10);
   const btn = el('btn-ke-atas');
   if (btn) btn.classList.toggle('tampil', y > 420);
 }

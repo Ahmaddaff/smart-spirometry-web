@@ -15,6 +15,55 @@ Dashboard web untuk sistem IoT spirometer (ESP8266) dengan **diagnosa otomatis b
 | **Dua driver database** | `memory` (langsung jalan, tanpa setup) dan `mysql` (Aiven/XAMPP) dengan migrasi otomatis. |
 | **Fallback tanpa API key** | Jika AI tidak tersedia, sistem tetap memberi diagnosa berbasis aturan persentase PEF. |
 | **Mode simulasi** | Tombol "Simulasi 3 Tiupan" untuk demo tanpa alat fisik. |
+| **Tema gelap / terang** | Toggle di header. Pilihan tersimpan di `localStorage` dan otomatis mengikuti setelan sistem bila belum pernah dipilih. |
+| **Aksesibilitas WCAG 2.1 AA** | Semua teks terverifikasi kontrasnya ≥ 4.5:1 pada kedua tema (154 elemen diperiksa otomatis). Font *Plus Jakarta Sans*, angka vital ekstra tebal + tabular. |
+
+---
+
+## Tema & Aksesibilitas
+
+Dashboard memakai **satu set markup** untuk kedua tema. Semua warna struktural
+diambil dari CSS variable, jadi berganti tema tidak menyentuh HTML.
+
+| Token | Gelap | Terang |
+|---|---|---|
+| `--c-app` (latar aplikasi) | `#0E131F` Deep Navy | `#F5FAFA` Clinical Tinted White |
+| `--c-card` (kontainer) | `#1E2640` Slate Navy | `#FFFFFF` + bayangan tipis |
+| `--c-ink` (teks utama) | `#F8FAFC` | `#14313A` Deep Dark Teal |
+| `--c-sub` (label) | `#94A3B8` | `#5A7184` |
+| `--c-accent` (aksen) | `#00D4B2` Medical Teal | `#0E7C86` Solid Trust Teal |
+| `--c-line` (border/grid) | `#2A3554` | `#E2E8F0` |
+
+**Hierarki tipografi**
+
+- Angka vital (PEF) → `text-6xl font-black` + `font-variant-numeric: tabular-nums`
+  agar tidak bergeser tiap kali angka diperbarui.
+- Nama pasien & judul komponen → `font-bold` / `font-extrabold`.
+- Label pendukung → 12 px, `font-normal`; badge status → 12 px `font-bold`.
+
+**Toggle tema**
+
+```js
+// public/index.html
+terapkanTema(temaAwal());  // dipanggil sebelum chart dibuat
+```
+
+- Disimpan di `localStorage` kunci `spirometry-tema` (`light` / `dark`).
+- Bila belum pernah dipilih, mengikuti `prefers-color-scheme` sistem.
+- Tombol memakai `role="switch"` + `aria-checked` agar terbaca screen reader.
+- Tema diterapkan **sebelum paint pertama** (script inline di `<head>`), jadi
+  halaman tidak berkedip saat dimuat.
+
+**Verifikasi kontras**
+
+Skrip audit membaca DOM sungguhan (bukan asumsi) dan menghitung rasio
+WCAG 2.1 untuk setiap elemen teks terhadap latar komposit:
+
+```
+node _tmp/audit.js http://localhost:3000
+```
+
+Hasil saat ini: **154 elemen teks, 0 gagal** di kedua tema.
 
 ---
 

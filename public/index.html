@@ -3,76 +3,250 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>
+  /* Terapkan tema sebelum paint pertama supaya tidak berkedip */
+  (function () {
+    try {
+      var t = localStorage.getItem('spirometry-tema');
+      if (!t && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+        t = 'light';
+      }
+      if (t === 'light') document.documentElement.classList.add('light');
+    } catch (e) {}
+  })();
+</script>
 <title>Smart Spirometry · Dashboard</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+  /* Semua warna struktural memakai CSS variable agar tema bisa berganti
+     tanpa mengganti class di markup. */
+  tailwind.config = {
+    darkMode: 'class',
+    theme: {
+      extend: {
+        colors: {
+          app: 'var(--c-app)',
+          card: 'var(--c-card)',
+          elev: 'var(--c-elev)',
+          elev2: 'var(--c-elev2)',
+          ink: 'var(--c-ink)',
+          ink2: 'var(--c-ink2)',
+          sub: 'var(--c-sub)',
+          sub2: 'var(--c-sub2)',
+          line: 'var(--c-line)',
+          accent: 'var(--c-accent)',
+          accent2: 'var(--c-accent2)',
+          'accent-ink': 'var(--c-accent-ink)',
+          'accent-soft': 'var(--c-accent-soft)',
+          'accent-line': 'var(--c-accent-line)',
+        },
+        fontFamily: {
+          sans: ['"Plus Jakarta Sans"', 'Inter', 'system-ui', 'sans-serif'],
+        },
+      },
+    },
+  };
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-  :root { color-scheme: dark; }
-  body { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
+  /* ══════════════════════════════════════════════════════════════
+     PALET TEMA
+     Semua warna struktural lewat CSS variable, sehingga mode gelap
+     dan terang memakai markup yang sama.
+     Kontras teks utama >= 4.5:1 (WCAG 2.1 AA) pada kedua tema.
+     ══════════════════════════════════════════════════════════════ */
+  html {
+    color-scheme: dark;
+    --c-app:          #0E131F;  /* Deep Navy          */
+    --c-card:         #1E2640;  /* Slate Navy         */
+    --c-elev:         #242E4E;  /* kartu dalam        */
+    --c-elev2:        #1A2340;  /* input / well       */
+    --c-ink:          #F8FAFC;  /* teks utama         */
+    --c-ink2:         #CBD5E1;  /* teks kuat sekunder */
+    --c-sub:          #94A3B8;  /* label / keterangan */
+    --c-sub2:         #8F9DB8;  /* teks paling redup  (>=4.5:1) */
+    --c-line:         #2A3554;  /* border & grid      */
+    --c-accent:       #00D4B2;  /* Medical Teal       */
+    --c-accent2:      #22E0A1;
+    --c-accent-ink:   #062B26;
+    --c-accent-soft:  rgba(0, 212, 178, .16);
+    --c-accent-line:  rgba(0, 212, 178, .32);
+    --c-overlay:      rgba(10, 14, 24, .82);
+    --c-grid:         rgba(42, 53, 84, .85);
+    --c-shadow:       0 1px 2px rgba(0,0,0,.35), 0 14px 34px -14px rgba(0,0,0,.55);
+  }
+
+  html.light {
+    color-scheme: light;
+    --c-app:          #F5FAFA;  /* Clinical Tinted White */
+    --c-card:         #FFFFFF;
+    --c-elev:         #F1F7F7;
+    --c-elev2:        #F7FBFB;
+    --c-ink:          #14313A;  /* Deep Dark Teal      */
+    --c-ink2:         #26424B;
+    --c-sub:          #5A7184;  /* Muted Navy Gray     */
+    --c-sub2:         #526A7D;  /* teks paling redup  (>=4.5:1) */
+    --c-line:         #E2E8F0;
+    --c-accent:       #0E7C86;  /* Solid Trust Teal    */
+    --c-accent2:      #0C7676;  /* ujung gradient (>=4.5:1 vs bg & teks logo) */
+    --c-accent-ink:   #FFFFFF;
+    --c-accent-soft:  rgba(14, 124, 134, .14);
+    --c-accent-line:  rgba(14, 124, 134, .30);
+    --c-overlay:      rgba(20, 49, 58, .38);
+    --c-grid:         rgba(226, 232, 240, 1);
+    --c-shadow:       0 1px 2px rgba(16,49,58,.05), 0 12px 30px -16px rgba(16,49,58,.22);
+  }
+
+  body {
+    font-family: 'Plus Jakarta Sans', Inter, system-ui, sans-serif;
+    background: var(--c-app);
+    color: var(--c-ink);
+    -webkit-font-smoothing: antialiased;
+    transition: background-color .2s ease, color .2s ease;
+  }
+
+  /* Angka vital: ekstra tebal + tabular agar tidak bergeser saat update */
+  .vital { font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
+
   .modal-mask { display: none; }
   .modal-mask.open { display: flex; }
 
+  /* ── Zona (badge besar) ───────────────────────────────────── */
   .zone { border-width: 1px; transition: all .25s ease; }
-  .zone-hijau  { background: rgba(16,185,129,.13); color: #34d399; border-color: rgba(16,185,129,.45); box-shadow: 0 0 22px rgba(16,185,129,.12); }
-  .zone-kuning { background: rgba(245,158,11,.13); color: #fbbf24; border-color: rgba(245,158,11,.45); box-shadow: 0 0 22px rgba(245,158,11,.12); }
-  .zone-merah  { background: rgba(244,63,94,.13);  color: #fb7185; border-color: rgba(244,63,94,.45);  box-shadow: 0 0 22px rgba(244,63,94,.12); }
-  .zone-menunggu { background: rgba(100,116,139,.12); color: #94a3b8; border-color: rgba(100,116,139,.35); }
+  .zone-hijau    { background: rgba(16,185,129,.13); color:#34D399; border-color: rgba(16,185,129,.45); box-shadow: 0 0 22px rgba(16,185,129,.12); }
+  .zone-kuning   { background: rgba(245,158,11,.13); color:#FBBF24; border-color: rgba(245,158,11,.45); box-shadow: 0 0 22px rgba(245,158,11,.12); }
+  .zone-merah    { background: rgba(244,63,94,.13);  color:#FB7185; border-color: rgba(244,63,94,.45);  box-shadow: 0 0 22px rgba(244,63,94,.12); }
+  .zone-menunggu { background: var(--c-elev); color: var(--c-sub); border-color: var(--c-line); box-shadow: none; }
 
-  .chip { display:inline-flex; align-items:center; gap:.35rem; padding:.25rem .6rem; border-radius:9999px; font-size:.68rem; font-weight:700; letter-spacing:.02em; }
-  .sev-Normal       { background: rgba(16,185,129,.15); color:#34d399; border:1px solid rgba(16,185,129,.4); }
-  .sev-Ringan       { background: rgba(56,189,248,.15); color:#38bdf8; border:1px solid rgba(56,189,248,.4); }
-  .sev-Sedang       { background: rgba(245,158,11,.15); color:#fbbf24; border:1px solid rgba(245,158,11,.4); }
-  .sev-Berat        { background: rgba(244,63,94,.15);  color:#fb7185; border:1px solid rgba(244,63,94,.4); }
-  .sev-Sangat-Berat { background: rgba(190,18,60,.2);   color:#fda4af; border:1px solid rgba(190,18,60,.5); }
+  html.light .zone-hijau    { background:#E7F7F1; color:#0B6B4F; border-color:#B7E4D2; box-shadow: 0 0 18px rgba(16,185,129,.10); }
+  html.light .zone-kuning   { background:#FEF6E7; color:#92400E; border-color:#F3D9A6; box-shadow: 0 0 18px rgba(245,158,11,.10); }
+  html.light .zone-merah    { background:#FDECEF; color:#9F1239; border-color:#F3C4CF; box-shadow: 0 0 18px rgba(244,63,94,.10); }
 
-  .pat-Normal      { background: rgba(16,185,129,.15); color:#34d399; border:1px solid rgba(16,185,129,.4); }
-  .pat-Obstruktif  { background: rgba(245,158,11,.15); color:#fbbf24; border:1px solid rgba(245,158,11,.4); }
-  .pat-Restriktif  { background: rgba(56,189,248,.15); color:#38bdf8; border:1px solid rgba(56,189,248,.4); }
-  .pat-Campuran    { background: rgba(167,139,250,.15); color:#c4b5fd; border:1px solid rgba(167,139,250,.4); }
-  .pat-NA          { background: rgba(100,116,139,.15); color:#94a3b8; border:1px solid rgba(100,116,139,.4); }
+  /* ── Chip status ──────────────────────────────────────────── */
+  .chip { display:inline-flex; align-items:center; gap:.35rem; padding:.28rem .65rem; border-radius:9999px; font-size:.75rem; font-weight:700; letter-spacing:.01em; }
 
-  .lik-Tinggi { background: rgba(244,63,94,.15);  color:#fb7185; border:1px solid rgba(244,63,94,.4); }
-  .lik-Sedang { background: rgba(245,158,11,.15); color:#fbbf24; border:1px solid rgba(245,158,11,.4); }
-  .lik-Rendah { background: rgba(100,116,139,.15); color:#94a3b8; border:1px solid rgba(100,116,139,.4); }
+  .sev-Normal       { background: rgba(16,185,129,.15); color:#34D399; border:1px solid rgba(16,185,129,.40); }
+  .sev-Ringan       { background: rgba(56,189,248,.15); color:#38BDF8; border:1px solid rgba(56,189,248,.40); }
+  .sev-Sedang       { background: rgba(245,158,11,.15); color:#FBBF24; border:1px solid rgba(245,158,11,.40); }
+  .sev-Berat        { background: rgba(244,63,94,.15);  color:#FB7185; border:1px solid rgba(244,63,94,.40); }
+  .sev-Sangat-Berat { background: rgba(190,18,60,.20);  color:#FDA4AF; border:1px solid rgba(190,18,60,.50); }
 
-  .dot { width: 2.25rem; height: 2.25rem; border-radius: 9999px; display:grid; place-items:center; font-size:.75rem; font-weight:700; border:1px solid #334155; color:#64748b; background:#0f172a; transition: all .25s ease; }
-  .dot.on { background: rgba(34,211,238,.15); border-color: rgba(34,211,238,.6); color:#22d3ee; box-shadow: 0 0 14px rgba(34,211,238,.25); }
+  .pat-Normal      { background: rgba(16,185,129,.15);  color:#34D399; border:1px solid rgba(16,185,129,.40); }
+  .pat-Obstruktif  { background: rgba(245,158,11,.15);  color:#FBBF24; border:1px solid rgba(245,158,11,.40); }
+  .pat-Restriktif  { background: rgba(56,189,248,.15);  color:#38BDF8; border:1px solid rgba(56,189,248,.40); }
+  .pat-Campuran    { background: rgba(167,139,250,.15); color:#C4B5FD; border:1px solid rgba(167,139,250,.40); }
+  .pat-NA          { background: var(--c-elev); color: var(--c-sub); border:1px solid var(--c-line); }
 
-  .skeleton { background: linear-gradient(90deg,#1e293b 25%,#293548 37%,#1e293b 63%); background-size: 400% 100%; animation: shimmer 1.4s infinite; border-radius: .5rem; }
+  .lik-Tinggi { background: rgba(244,63,94,.15);  color:#FB7185; border:1px solid rgba(244,63,94,.40); }
+  .lik-Sedang { background: rgba(245,158,11,.15); color:#FBBF24; border:1px solid rgba(245,158,11,.40); }
+  .lik-Rendah { background: var(--c-elev); color: var(--c-sub); border:1px solid var(--c-line); }
+
+  html.light .sev-Normal       { background:#E7F7F1; color:#0B6B4F; border-color:#B7E4D2; }
+  html.light .sev-Ringan       { background:#E6F3FB; color:#075985; border-color:#BEE0F2; }
+  html.light .sev-Sedang       { background:#FEF6E7; color:#92400E; border-color:#F3D9A6; }
+  html.light .sev-Berat        { background:#FDECEF; color:#9F1239; border-color:#F3C4CF; }
+  html.light .sev-Sangat-Berat { background:#FCE7EA; color:#881337; border-color:#F0B7C2; }
+  html.light .pat-Normal       { background:#E7F7F1; color:#0B6B4F; border-color:#B7E4D2; }
+  html.light .pat-Obstruktif   { background:#FEF6E7; color:#92400E; border-color:#F3D9A6; }
+  html.light .pat-Restriktif   { background:#E6F3FB; color:#075985; border-color:#BEE0F2; }
+  html.light .pat-Campuran     { background:#F1ECFE; color:#5B21B6; border-color:#D9CCFB; }
+  html.light .lik-Tinggi       { background:#FDECEF; color:#9F1239; border-color:#F3C4CF; }
+  html.light .lik-Sedang       { background:#FEF6E7; color:#92400E; border-color:#F3D9A6; }
+
+  /* ── Titik progres tiupan ─────────────────────────────────── */
+  .dot {
+    width: 2.25rem; height: 2.25rem; border-radius: 9999px;
+    display: grid; place-items: center;
+    font-size: .8rem; font-weight: 700;
+    border: 1px solid var(--c-line);
+    color: var(--c-sub);
+    background: var(--c-elev2);
+    transition: all .25s ease;
+  }
+  .dot.on {
+    background: var(--c-accent-soft);
+    border-color: var(--c-accent-line);
+    color: var(--c-accent);
+    box-shadow: 0 0 14px var(--c-accent-soft);
+  }
+
+  /* ── Skeleton loading ─────────────────────────────────────── */
+  .skeleton {
+    background: linear-gradient(90deg, var(--c-elev) 25%, var(--c-line) 37%, var(--c-elev) 63%);
+    background-size: 400% 100%;
+    animation: shimmer 1.4s infinite;
+    border-radius: .5rem;
+  }
   @keyframes shimmer { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
 
+  /* ── Scrollbar ────────────────────────────────────────────── */
   ::-webkit-scrollbar { width: 9px; height: 9px; }
-  ::-webkit-scrollbar-track { background: #0f172a; }
-  ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 9999px; }
-  ::-webkit-scrollbar-thumb:hover { background: #334155; }
+  ::-webkit-scrollbar-track { background: var(--c-app); }
+  ::-webkit-scrollbar-thumb { background: var(--c-line); border-radius: 9999px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--c-sub2); }
+
+  /* ── Tombol ganti tema ────────────────────────────────────── */
+  .theme-toggle {
+    width: 2.25rem; height: 2.25rem;
+    display: grid; place-items: center;
+    border-radius: .75rem;
+    border: 1px solid var(--c-line);
+    background: var(--c-elev);
+    color: var(--c-ink2);
+    transition: all .2s ease;
+    flex: none;
+  }
+  .theme-toggle:hover { color: var(--c-accent); border-color: var(--c-accent-line); }
+  .theme-toggle:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
+
+  /* ── Penyesuaian warna status Tailwind pada mode terang ───── */
+  html.light .text-emerald-400 { color:#0B6B4F; }
+  html.light .text-emerald-300 { color:#0B6B4F; }
+  html.light .text-amber-400   { color:#92400E; }
+  html.light .text-amber-300   { color:#92400E; }
+  html.light .text-rose-400    { color:#9F1239; }
+  html.light .text-rose-300    { color:#9F1239; }
+  html.light .text-sky-400     { color:#075985; }
+  html.light .text-violet-300  { color:#5B21B6; }
+  html.light .text-violet-400  { color:#5B21B6; }
+
+  /* Latar transparan status perlu dinaikkan sedikit di mode terang */
+  html.light .bg-rose-500\/10    { background: rgba(244,63,94,.07); }
+  html.light .bg-emerald-500\/10 { background: rgba(16,185,129,.08); }
+  html.light .bg-amber-500\/10   { background: rgba(245,158,11,.09); }
+  html.light .bg-violet-500\/10  { background: rgba(139,92,246,.08); }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  }
 </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen selection:bg-cyan-500 selection:text-slate-900">
+<body class="bg-app text-ink min-h-screen selection:bg-accent selection:text-accent-ink">
 
 <!-- ══════════════ MODAL PASIEN ══════════════ -->
-<div id="modal-pasien" class="modal-mask fixed inset-0 z-50 items-center justify-center bg-slate-950/85 backdrop-blur-sm p-4">
-  <div class="bg-slate-900 border border-slate-700/80 rounded-2xl p-6 w-full max-w-md shadow-2xl">
+<div id="modal-pasien" class="modal-mask fixed inset-0 z-50 items-center justify-center bg-[var(--c-overlay)] backdrop-blur-sm p-4">
+  <div class="bg-card border border-line rounded-2xl p-6 w-full max-w-md shadow-2xl">
     <div class="flex items-start justify-between mb-1">
-      <h2 class="text-lg font-bold text-cyan-400">Data Pasien</h2>
-      <button onclick="tutupModal()" id="btn-tutup-modal" class="text-slate-500 hover:text-slate-300 text-xl leading-none">&times;</button>
+      <h2 class="text-lg font-bold text-accent">Data Pasien</h2>
+      <button onclick="tutupModal()" id="btn-tutup-modal" class="text-sub hover:text-ink2 text-xl leading-none">&times;</button>
     </div>
-    <p class="text-xs text-slate-400 mb-5">Data ini dipakai untuk menghitung nilai prediksi PEF dan konteks diagnosa AI.</p>
+    <p class="text-xs text-sub mb-5">Data ini dipakai untuk menghitung nilai prediksi PEF dan konteks diagnosa AI.</p>
 
     <form id="form-pasien" class="space-y-3.5" onsubmit="buatSesi(event)">
       <div>
-        <label class="block text-[11px] font-semibold text-slate-300 mb-1">Nama Pasien <span class="text-rose-400">*</span></label>
-        <input required id="in-nama" maxlength="120" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500" placeholder="Contoh: Ahmad Dafanda">
+        <label class="block text-[12px] font-semibold text-ink2 mb-1">Nama Pasien <span class="text-rose-400">*</span></label>
+        <input required id="in-nama" maxlength="120" class="w-full bg-elev2 border border-line rounded-lg px-3 py-2 text-sm text-ink placeholder-sub2 focus:outline-none focus:border-accent" placeholder="Contoh: Ahmad Dafanda">
       </div>
       <div class="grid grid-cols-2 gap-3">
         <div>
-          <label class="block text-[11px] font-semibold text-slate-300 mb-1">Usia (tahun) <span class="text-rose-400">*</span></label>
-          <input required type="number" id="in-usia" min="1" max="120" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500" placeholder="22">
+          <label class="block text-[12px] font-semibold text-ink2 mb-1">Usia (tahun) <span class="text-rose-400">*</span></label>
+          <input required type="number" id="in-usia" min="1" max="120" class="w-full bg-elev2 border border-line rounded-lg px-3 py-2 text-sm text-ink placeholder-sub2 focus:outline-none focus:border-accent" placeholder="22">
         </div>
         <div>
-          <label class="block text-[11px] font-semibold text-slate-300 mb-1">Jenis Kelamin <span class="text-rose-400">*</span></label>
-          <select id="in-gender" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500">
+          <label class="block text-[12px] font-semibold text-ink2 mb-1">Jenis Kelamin <span class="text-rose-400">*</span></label>
+          <select id="in-gender" class="w-full bg-elev2 border border-line rounded-lg px-3 py-2 text-sm text-ink focus:outline-none focus:border-accent">
             <option value="L">Laki-laki</option>
             <option value="P">Perempuan</option>
           </select>
@@ -80,28 +254,28 @@
       </div>
       <div class="grid grid-cols-2 gap-3">
         <div>
-          <label class="block text-[11px] font-semibold text-slate-300 mb-1">Tinggi (cm) <span class="text-rose-400">*</span></label>
-          <input required type="number" id="in-tinggi" min="80" max="230" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500" placeholder="170">
+          <label class="block text-[12px] font-semibold text-ink2 mb-1">Tinggi (cm) <span class="text-rose-400">*</span></label>
+          <input required type="number" id="in-tinggi" min="80" max="230" class="w-full bg-elev2 border border-line rounded-lg px-3 py-2 text-sm text-ink placeholder-sub2 focus:outline-none focus:border-accent" placeholder="170">
         </div>
         <div>
-          <label class="block text-[11px] font-semibold text-slate-300 mb-1">Berat (kg)</label>
-          <input type="number" id="in-berat" min="10" max="300" step="0.1" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500" placeholder="65">
+          <label class="block text-[12px] font-semibold text-ink2 mb-1">Berat (kg)</label>
+          <input type="number" id="in-berat" min="10" max="300" step="0.1" class="w-full bg-elev2 border border-line rounded-lg px-3 py-2 text-sm text-ink placeholder-sub2 focus:outline-none focus:border-accent" placeholder="65">
         </div>
       </div>
 
-      <div class="bg-slate-800/40 border border-slate-700/60 rounded-xl px-3 py-2.5">
-        <p class="text-[11px] text-slate-400">PEF prediksi dihitung otomatis setelah data disimpan.</p>
-        <div class="flex items-center justify-between gap-2 mt-1.5 pt-1.5 border-t border-slate-700/60">
-          <span id="modal-ai-status" class="text-[10px] text-slate-500">Cek koneksi AI (opsional)</span>
-          <button type="button" id="btn-tes-ai-modal" onclick="tesAI('modal')" class="text-[10px] font-bold text-violet-300 hover:text-violet-200 transition">
+      <div class="bg-elev border border-line rounded-xl px-3 py-2.5">
+        <p class="text-[12px] text-sub">PEF prediksi dihitung otomatis setelah data disimpan.</p>
+        <div class="flex items-center justify-between gap-2 mt-1.5 pt-1.5 border-t border-line">
+          <span id="modal-ai-status" class="text-[12px] text-sub">Cek koneksi AI (opsional)</span>
+          <button type="button" id="btn-tes-ai-modal" onclick="tesAI('modal')" class="text-[12px] font-bold text-violet-300 hover:text-violet-200 transition">
             Tes AI →
           </button>
         </div>
       </div>
 
-      <p id="modal-error" class="text-[11px] text-rose-400 hidden"></p>
+      <p id="modal-error" class="text-[12px] text-rose-400 hidden"></p>
 
-      <button type="submit" id="btn-submit-pasien" class="w-full mt-2 bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold py-2.5 rounded-xl transition-all shadow-lg shadow-cyan-500/25">
+      <button type="submit" id="btn-submit-pasien" class="w-full mt-2 bg-accent hover:brightness-110 text-accent-ink font-bold py-2.5 rounded-xl transition-all shadow-md">
         Mulai Sesi Pengujian
       </button>
     </form>
@@ -112,21 +286,25 @@
 <div class="max-w-7xl mx-auto px-4 py-6 w-full flex flex-col gap-5">
 
   <!-- Header -->
-  <header class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-slate-900/70 backdrop-blur border border-slate-800 rounded-2xl px-5 py-4">
+  <header class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-card backdrop-blur border border-line rounded-2xl shadow-[var(--c-shadow)] px-5 py-4">
     <div class="flex items-center gap-3">
-      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500 to-emerald-500 grid place-items-center font-extrabold text-slate-950">S</div>
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-accent to-accent2 grid place-items-center font-extrabold text-accent-ink">S</div>
       <div>
-        <h1 class="text-lg font-extrabold bg-gradient-to-r from-cyan-400 to-emerald-400 bg-clip-text text-transparent leading-tight">Smart Spirometry</h1>
-        <p class="text-[11px] text-slate-400">Pemantauan Fungsi Paru Real-Time + Diagnosa AI</p>
+        <h1 class="text-lg font-extrabold bg-gradient-to-r from-accent to-accent2 bg-clip-text text-transparent leading-tight">Smart Spirometry</h1>
+        <p class="text-[12px] text-sub">Pemantauan Fungsi Paru Real-Time + Diagnosa AI</p>
       </div>
     </div>
 
     <div class="flex flex-wrap items-center gap-2">
-      <span id="pill-ai" class="chip bg-slate-800 text-slate-400 border border-slate-700">AI: memuat…</span>
-      <span id="pill-device" class="chip bg-slate-800 text-slate-400 border border-slate-700">Device: —</span>
-      <button onclick="bukaModal()" class="px-3 py-2 text-[11px] font-semibold rounded-xl bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 hover:bg-cyan-500/20 transition">+ Pasien Baru</button>
-      <button onclick="resetSesi()" class="px-3 py-2 text-[11px] font-semibold rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/30 hover:bg-rose-500/20 transition">Reset Data</button>
-      <button onclick="akhiriSesi()" class="px-3 py-2 text-[11px] font-semibold rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/30 hover:bg-amber-500/20 transition">Akhiri Sesi</button>
+      <span id="pill-ai" class="chip bg-elev2 text-sub border border-line">AI: memuat…</span>
+      <span id="pill-device" class="chip bg-elev2 text-sub border border-line">Device: —</span>
+      <button onclick="bukaModal()" class="px-3 py-2 text-[12px] font-semibold rounded-xl bg-accent-soft text-accent border border-accent-line hover:brightness-110 transition">+ Pasien Baru</button>
+      <button onclick="resetSesi()" class="px-3 py-2 text-[12px] font-semibold rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/30 hover:bg-rose-500/20 transition">Reset Data</button>
+      <button onclick="akhiriSesi()" class="px-3 py-2 text-[12px] font-semibold rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/30 hover:bg-amber-500/20 transition">Akhiri Sesi</button>
+      <button id="btn-tema" class="theme-toggle" onclick="toggleTema()" role="switch" aria-checked="false"
+              aria-label="Ganti mode terang atau gelap" title="Mode terang / gelap">
+        <span id="ikon-tema" aria-hidden="true">🌙</span>
+      </button>
     </div>
   </header>
 
@@ -136,24 +314,24 @@
     <!-- Kolom kiri -->
     <div class="flex flex-col gap-5">
       <!-- Kartu PEF -->
-      <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-5">
+      <div class="bg-card border border-line rounded-2xl shadow-[var(--c-shadow)] p-5">
         <div class="flex items-center justify-between mb-1">
-          <h2 class="text-[11px] font-bold text-slate-400 uppercase tracking-widest">Peak Flow (PEF)</h2>
-          <span class="text-[10px] text-slate-500">L/min</span>
+          <h2 class="text-[12px] font-bold text-sub uppercase tracking-widest">Peak Flow (PEF)</h2>
+          <span class="text-[12px] text-sub">L/min</span>
         </div>
         <div class="flex items-baseline gap-2 my-2">
-          <span id="pef-value" class="text-6xl font-extrabold text-white tracking-tighter">0</span>
-          <span class="text-sm font-semibold text-cyan-400">L/min</span>
+          <span id="pef-value" class="vital text-6xl font-black text-ink">0</span>
+          <span class="text-sm font-semibold text-accent">L/min</span>
         </div>
 
         <div class="grid grid-cols-2 gap-2 mb-3">
-          <div class="bg-slate-800/50 border border-slate-700/60 rounded-lg px-2.5 py-2">
-            <p class="text-[10px] text-slate-500">Target Prediksi</p>
-            <p id="target-value" class="text-sm font-bold text-cyan-400">—</p>
+          <div class="bg-elev border border-line rounded-lg px-2.5 py-2">
+            <p class="text-[12px] text-sub">Target Prediksi</p>
+            <p id="target-value" class="text-sm font-bold text-accent">—</p>
           </div>
-          <div class="bg-slate-800/50 border border-slate-700/60 rounded-lg px-2.5 py-2">
-            <p class="text-[10px] text-slate-500">Capaian</p>
-            <p id="pct-value" class="text-sm font-bold text-slate-300">—</p>
+          <div class="bg-elev border border-line rounded-lg px-2.5 py-2">
+            <p class="text-[12px] text-sub">Capaian</p>
+            <p id="pct-value" class="text-sm font-bold text-ink2">—</p>
           </div>
         </div>
 
@@ -163,44 +341,44 @@
       </div>
 
       <!-- Progres tiupan -->
-      <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-5">
+      <div class="bg-card border border-line rounded-2xl shadow-[var(--c-shadow)] p-5">
         <div class="flex items-center justify-between mb-3">
-          <h3 class="text-[11px] font-bold text-slate-400 uppercase tracking-widest">Progres Tiupan</h3>
-          <span id="attempt-label" class="text-[11px] font-bold text-cyan-400">0/3</span>
+          <h3 class="text-[12px] font-bold text-sub uppercase tracking-widest">Progres Tiupan</h3>
+          <span id="attempt-label" class="text-[12px] font-bold text-accent">0/3</span>
         </div>
         <div id="attempt-dots" class="flex items-center justify-center gap-3"></div>
-        <p id="attempt-hint" class="text-[11px] text-slate-500 text-center mt-3 leading-relaxed">
+        <p id="attempt-hint" class="text-[12px] text-sub text-center mt-3 leading-relaxed">
           Menunggu data dari alat…
         </p>
-        <button id="btn-simulasi" onclick="simulasiTiupan()" class="hidden w-full mt-3 text-[11px] font-semibold py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+        <button id="btn-simulasi" onclick="simulasiTiupan()" class="hidden w-full mt-3 text-[12px] font-semibold py-2 rounded-lg bg-elev2 hover:bg-elev text-ink2 border border-line transition">
           Simulasi 3 Tiupan (tanpa alat)
         </button>
       </div>
 
       <!-- Data pasien -->
-      <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-5">
-        <h3 class="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-3">Pasien Aktif</h3>
-        <div id="patient-info" class="text-xs text-slate-500">Belum ada sesi.</div>
+      <div class="bg-card border border-line rounded-2xl shadow-[var(--c-shadow)] p-5">
+        <h3 class="text-[12px] font-bold text-sub uppercase tracking-widest mb-3">Pasien Aktif</h3>
+        <div id="patient-info" class="text-xs text-sub">Belum ada sesi.</div>
       </div>
     </div>
 
     <!-- Kolom kanan -->
     <div class="lg:col-span-2 flex flex-col gap-5">
-      <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-5 flex-grow flex flex-col">
+      <div class="bg-card border border-line rounded-2xl shadow-[var(--c-shadow)] p-5 flex-grow flex flex-col">
         <div class="flex items-center justify-between mb-3">
-          <h3 class="text-[11px] font-bold text-slate-400 uppercase tracking-widest">Grafik PEF per Tiupan</h3>
-          <span class="text-[10px] text-slate-500">garis putus-putus = target</span>
+          <h3 class="text-[12px] font-bold text-sub uppercase tracking-widest">Grafik PEF per Tiupan</h3>
+          <span class="text-[12px] text-sub">garis putus-putus = target</span>
         </div>
         <div class="relative w-full min-h-[260px] flex-grow">
           <canvas id="chart-pef"></canvas>
         </div>
       </div>
 
-      <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-5">
-        <h3 class="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-3">Riwayat Tiupan Sesi Ini</h3>
+      <div class="bg-card border border-line rounded-2xl shadow-[var(--c-shadow)] p-5">
+        <h3 class="text-[12px] font-bold text-sub uppercase tracking-widest mb-3">Riwayat Tiupan Sesi Ini</h3>
         <div class="overflow-x-auto">
           <table class="w-full text-left text-xs">
-            <thead class="text-slate-500 uppercase text-[10px] border-b border-slate-800">
+            <thead class="text-sub uppercase text-[12px] border-b border-line">
               <tr>
                 <th class="py-2 pr-3 font-semibold">Tiupan</th>
                 <th class="py-2 px-3 font-semibold">Waktu</th>
@@ -209,7 +387,7 @@
                 <th class="py-2 pl-3 font-semibold">Zona</th>
               </tr>
             </thead>
-            <tbody id="tabel-riwayat" class="divide-y divide-slate-800/60"></tbody>
+            <tbody id="tabel-riwayat" class="divide-y divide-line"></tbody>
           </table>
         </div>
       </div>
@@ -217,30 +395,35 @@
   </div>
 
   <!-- ══════════════ KARTU DIAGNOSA AI ══════════════ -->
-  <section class="bg-slate-900/70 border border-slate-800 rounded-2xl p-5">
+  <section class="bg-card border border-line rounded-2xl shadow-[var(--c-shadow)] p-5">
     <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
       <div class="flex items-center gap-2.5">
-        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-violet-500 to-cyan-500 grid place-items-center text-sm">🧠</div>
+        <div class="w-8 h-8 rounded-lg bg-accent grid place-items-center">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--c-accent-ink)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3a4 4 0 0 0-4 4v1a3 3 0 0 0 0 6v1a4 4 0 0 0 8 0v-1a3 3 0 0 0 0-6V7a4 4 0 0 0-4-4z"/>
+            <path d="M12 3v18"/>
+          </svg>
+        </div>
         <div>
-          <h3 class="text-sm font-bold text-white leading-tight">Diagnosa AI</h3>
-          <p class="text-[10px] text-slate-500">Otomatis dijalankan setelah tiupan minimum terpenuhi</p>
+          <h3 class="text-sm font-bold text-ink leading-tight">Diagnosa AI</h3>
+          <p class="text-[12px] text-sub">Otomatis dijalankan setelah tiupan minimum terpenuhi</p>
         </div>
       </div>
       <div class="flex items-center gap-2">
-        <span id="tes-ai-hasil" class="text-[10px] font-semibold"></span>
-        <button id="btn-tes-ai" onclick="tesAI()" class="px-3 py-1.5 text-[11px] font-semibold rounded-lg bg-violet-500/10 hover:bg-violet-500/20 text-violet-300 border border-violet-500/30 transition">
+        <span id="tes-ai-hasil" class="text-[12px] font-semibold"></span>
+        <button id="btn-tes-ai" onclick="tesAI()" class="px-3 py-1.5 text-[12px] font-semibold rounded-lg bg-violet-500/10 hover:bg-violet-500/20 text-violet-300 border border-violet-500/30 transition">
           Tes Koneksi AI
         </button>
-        <button id="btn-ulang-diagnosa" onclick="ulangDiagnosa()" class="hidden px-3 py-1.5 text-[11px] font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+        <button id="btn-ulang-diagnosa" onclick="ulangDiagnosa()" class="hidden px-3 py-1.5 text-[12px] font-semibold rounded-lg bg-elev2 hover:bg-elev text-ink2 border border-line transition">
           Analisa Ulang
         </button>
       </div>
     </div>
 
-    <div id="diagnosa-body"></div>
+    <div id="diagnosa-body" role="region" aria-live="polite" aria-label="Hasil diagnosa otomatis" aria-busy="false"></div>
   </section>
 
-  <footer class="text-center text-[10px] text-slate-600 py-2">
+  <footer class="text-center text-[12px] text-sub2 py-2">
     Smart Spirometry v2 · Sistem ini bukan pengganti diagnosis medis
   </footer>
 </div>
@@ -260,6 +443,46 @@ const state = {
 };
 
 const el = (id) => document.getElementById(id);
+
+/* ───────────────── Tema (gelap / terang) ───────────────── */
+
+const TEMA_KEY = 'spirometry-tema';
+
+function temaAktif() {
+  return document.documentElement.classList.contains('light') ? 'light' : 'dark';
+}
+
+function terapkanTema(tema) {
+  document.documentElement.classList.toggle('light', tema === 'light');
+
+  const ikon = el('ikon-tema');
+  if (ikon) ikon.textContent = tema === 'light' ? '☀️' : '🌙';
+
+  const btn = el('btn-tema');
+  if (btn) {
+    btn.setAttribute('aria-label', tema === 'light' ? 'Aktifkan mode gelap' : 'Aktifkan mode terang');
+    btn.setAttribute('title', tema === 'light' ? 'Mode gelap' : 'Mode terang');
+    btn.setAttribute('aria-checked', tema === 'light' ? 'true' : 'false');
+  }
+
+  terapkanTemaChart();
+}
+
+function toggleTema() {
+  const berikut = temaAktif() === 'light' ? 'dark' : 'light';
+  try { localStorage.setItem(TEMA_KEY, berikut); } catch (e) { /* mode privat */ }
+  terapkanTema(berikut);
+}
+
+/** Preferensi tersimpan, atau ikuti setelan sistem bila belum pernah memilih. */
+function temaAwal() {
+  let tersimpan = null;
+  try { tersimpan = localStorage.getItem(TEMA_KEY); } catch (e) { /* abaikan */ }
+  if (tersimpan === 'light' || tersimpan === 'dark') return tersimpan;
+  return window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches
+    ? 'light'
+    : 'dark';
+}
 
 /* ───────────────── Modal ───────────────── */
 
@@ -400,7 +623,7 @@ function render(data) {
     pctEl.className = 'text-sm font-bold ' + (s.pct >= 80 ? 'text-emerald-400' : s.pct >= 50 ? 'text-amber-400' : 'text-rose-400');
   } else {
     pctEl.textContent = '—';
-    pctEl.className = 'text-sm font-bold text-slate-300';
+    pctEl.className = 'text-sm font-bold text-ink2';
   }
 
   const badge = el('zone-badge');
@@ -421,7 +644,7 @@ function renderDots(count) {
   let html = '';
   for (let i = 1; i <= required; i++) {
     html += `<div class="${i <= count ? 'dot on' : 'dot'}">${i <= count ? '✓' : i}</div>`;
-    if (i < required) html += `<div class="w-6 h-px ${i < count ? 'bg-cyan-500/60' : 'bg-slate-700'}"></div>`;
+    if (i < required) html += `<div class="w-6 h-px ${i < count ? 'bg-accent-line' : 'bg-line'}"></div>`;
   }
   el('attempt-dots').innerHTML = html;
   el('attempt-label').textContent = `${Math.min(count, required)}/${required}`;
@@ -438,18 +661,18 @@ function renderPatient(s) {
   const p = s.patient;
   const box = el('patient-info');
   if (!p) {
-    box.innerHTML = '<span class="text-slate-500">Belum ada sesi.</span>';
+    box.innerHTML = '<span class="text-sub">Belum ada sesi.</span>';
     return;
   }
   const item = (label, value) => `
-    <div class="bg-slate-800/50 border border-slate-700/50 rounded-lg px-2.5 py-2">
-      <p class="text-[10px] text-slate-500">${label}</p>
-      <p class="text-xs font-semibold text-white truncate">${value}</p>
+    <div class="bg-elev border border-line rounded-lg px-2.5 py-2">
+      <p class="text-[12px] text-sub">${label}</p>
+      <p class="text-xs font-semibold text-ink truncate">${value}</p>
     </div>`;
   box.innerHTML = `
     <div class="mb-2.5">
-      <p class="text-[10px] text-slate-500">Nama</p>
-      <p class="text-sm font-bold text-white">${escapeHtml(p.name)}</p>
+      <p class="text-[12px] text-sub">Nama</p>
+      <p class="text-sm font-bold text-ink">${escapeHtml(p.name)}</p>
     </div>
     <div class="grid grid-cols-2 gap-2">
       ${item('Usia', p.age + ' thn')}
@@ -457,24 +680,24 @@ function renderPatient(s) {
       ${item('Tinggi', p.heightCm + ' cm')}
       ${item('Berat', p.weightKg ? p.weightKg + ' kg' : '—')}
     </div>
-    <p class="text-[10px] text-slate-500 mt-2.5">Sesi #${s.id} · mulai ${fmtTime(s.createdAt)}</p>`;
+    <p class="text-[12px] text-sub mt-2.5">Sesi #${s.id} · mulai ${fmtTime(s.createdAt)}</p>`;
 }
 
 function renderTable(attempts) {
   const tbody = el('tabel-riwayat');
   if (!attempts.length) {
-    tbody.innerHTML = '<tr><td colspan="5" class="text-center py-5 text-slate-600">Belum ada data pada sesi ini.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="5" class="text-center py-5 text-sub2">Belum ada data pada sesi ini.</td></tr>';
     return;
   }
   tbody.innerHTML = attempts
     .map((a) => {
       const cls = zoneClass(a.zoneKey);
-      return `<tr class="hover:bg-slate-800/30 transition-colors">
-        <td class="py-2.5 pr-3 font-bold text-slate-300">#${a.attemptNo}</td>
-        <td class="py-2.5 px-3 font-mono text-[11px] text-slate-500">${fmtTime(a.at)}</td>
-        <td class="py-2.5 px-3 font-bold text-white">${a.pressure} <span class="text-[10px] font-normal text-slate-500">L/min</span></td>
+      return `<tr class="hover:bg-elev transition-colors">
+        <td class="py-2.5 pr-3 font-bold text-ink2">#${a.attemptNo}</td>
+        <td class="py-2.5 px-3 font-mono text-[12px] text-sub">${fmtTime(a.at)}</td>
+        <td class="py-2.5 px-3 font-bold text-ink">${a.pressure} <span class="text-[12px] font-normal text-sub">L/min</span></td>
         <td class="py-2.5 px-3 font-semibold ${a.pct >= 80 ? 'text-emerald-400' : a.pct >= 50 ? 'text-amber-400' : 'text-rose-400'}">${a.pct}%</td>
-        <td class="py-2.5 pl-3"><span class="zone ${cls} px-2 py-0.5 rounded-md text-[10px] font-bold">${a.zone}</span></td>
+        <td class="py-2.5 pl-3"><span class="zone ${cls} px-2 py-0.5 rounded-md text-[12px] font-bold">${a.zone}</span></td>
       </tr>`;
     })
     .join('');
@@ -484,7 +707,47 @@ function renderTable(attempts) {
 
 let chart = null;
 
+/** Ambil warna tema aktif dari CSS variable. */
+function warnaTema() {
+  const cs = getComputedStyle(document.documentElement);
+  const v = (name, fallback) => (cs.getPropertyValue(name) || '').trim() || fallback;
+  return {
+    accent: v('--c-accent', '#00D4B2'),
+    accentSoft: v('--c-accent-soft', 'rgba(0,212,178,.10)'),
+    line: v('--c-line', '#2A3554'),
+    grid: v('--c-grid', 'rgba(42,53,84,.85)'),
+    ink: v('--c-ink', '#F8FAFC'),
+    sub: v('--c-sub', '#94A3B8'),
+    card: v('--c-card', '#1E2640'),
+    elev2: v('--c-elev2', '#1A2340'),
+  };
+}
+
+function terapkanTemaChart() {
+  if (!chart) return;
+  const c = warnaTema();
+
+  chart.data.datasets[0].borderColor = c.accent;
+  chart.data.datasets[0].backgroundColor = c.accentSoft;
+  chart.data.datasets[0].pointBackgroundColor = c.accent;
+  chart.data.datasets[0].pointBorderColor = c.card;
+  chart.data.datasets[1].borderColor = c.accent;
+
+  chart.options.plugins.tooltip.backgroundColor = c.card;
+  chart.options.plugins.tooltip.borderColor = c.line;
+  chart.options.plugins.tooltip.titleColor = c.ink;
+  chart.options.plugins.tooltip.bodyColor = c.sub;
+
+  chart.options.scales.x.ticks.color = c.sub;
+  chart.options.scales.y.ticks.color = c.sub;
+  chart.options.scales.x.grid.color = c.grid;
+  chart.options.scales.y.grid.color = c.grid;
+
+  chart.update('none');
+}
+
 function initChart() {
+  const c = warnaTema();
   chart = new Chart(el('chart-pef').getContext('2d'), {
     type: 'line',
     data: {
@@ -493,20 +756,20 @@ function initChart() {
         {
           label: 'PEF',
           data: [],
-          borderColor: '#22d3ee',
-          backgroundColor: 'rgba(34,211,238,0.10)',
+          borderColor: c.accent,
+          backgroundColor: c.accentSoft,
           borderWidth: 2.5,
           fill: true,
           tension: 0.3,
           pointRadius: 5,
-          pointBackgroundColor: '#22d3ee',
-          pointBorderColor: '#0f172a',
+          pointBackgroundColor: c.accent,
+          pointBorderColor: c.card,
           pointBorderWidth: 2,
         },
         {
           label: 'Target',
           data: [],
-          borderColor: 'rgba(16,185,129,0.7)',
+          borderColor: c.accent,
           borderDash: [6, 5],
           borderWidth: 1.5,
           pointRadius: 0,
@@ -521,20 +784,21 @@ function initChart() {
       plugins: {
         legend: { display: false },
         tooltip: {
-          backgroundColor: '#0f172a',
-          borderColor: '#334155',
+          backgroundColor: c.card,
+          borderColor: c.line,
           borderWidth: 1,
-          titleColor: '#e2e8f0',
-          bodyColor: '#94a3b8',
-          callbacks: { label: (c) => ` ${c.dataset.label}: ${c.parsed.y} L/min` },
+          titleColor: c.ink,
+          bodyColor: c.sub,
+          padding: 10,
+          callbacks: { label: (x) => ` ${x.dataset.label}: ${x.parsed.y} L/min` },
         },
       },
       scales: {
-        x: { ticks: { color: '#64748b', font: { size: 11 } }, grid: { color: 'rgba(30,41,59,0.6)' } },
+        x: { ticks: { color: c.sub, font: { size: 12 } }, grid: { color: c.grid } },
         y: {
           beginAtZero: true,
-          ticks: { color: '#64748b', font: { size: 11 } },
-          grid: { color: 'rgba(30,41,59,0.6)' },
+          ticks: { color: c.sub, font: { size: 12 } },
+          grid: { color: c.grid },
         },
       },
     },
@@ -577,6 +841,9 @@ function renderDiagnosis(data) {
   const s = data.session;
   const diag = data.diagnosis;
 
+  // Screen reader diberi tahu saat AI masih bekerja / selesai
+  box.setAttribute('aria-busy', s.diagnosisStatus === 'pending' ? 'true' : 'false');
+
   if (s.diagnosisStatus === 'pending') {
     box.innerHTML = `
       <div class="flex items-start gap-3">
@@ -597,7 +864,7 @@ function renderDiagnosis(data) {
     box.innerHTML = `
       <div class="bg-rose-500/10 border border-rose-500/30 rounded-xl p-3">
         <p class="text-xs font-semibold text-rose-300">Diagnosa gagal dijalankan.</p>
-        <p class="text-[11px] text-rose-400/80 mt-1">${escapeHtml(s.diagnosisError || 'Kesalahan tidak diketahui')}</p>
+        <p class="text-[12px] text-rose-400/80 mt-1">${escapeHtml(s.diagnosisError || 'Kesalahan tidak diketahui')}</p>
       </div>`;
     return;
   }
@@ -605,9 +872,9 @@ function renderDiagnosis(data) {
   if (!diag) {
     const left = Math.max(0, state.required - s.attemptCount);
     box.innerHTML = `
-      <div class="border border-dashed border-slate-700 rounded-xl p-6 text-center">
-        <p class="text-xs text-slate-400">Belum ada diagnosa.</p>
-        <p class="text-[11px] text-slate-600 mt-1">Selesaikan ${left} tiupan lagi — diagnosa muncul otomatis setelah ${state.required} tiupan.</p>
+      <div class="border border-dashed border-line rounded-xl p-6 text-center">
+        <p class="text-xs text-sub">Belum ada diagnosa.</p>
+        <p class="text-[12px] text-sub2 mt-1">Selesaikan ${left} tiupan lagi — diagnosa muncul otomatis setelah ${state.required} tiupan.</p>
       </div>`;
     return;
   }
@@ -621,20 +888,20 @@ function renderDiagnosis(data) {
       ? `<ul class="space-y-1.5">${items
           .map(
             (t) =>
-              `<li class="flex gap-2 text-[11.5px] text-slate-300 leading-relaxed"><span class="text-slate-600 shrink-0">${marker}</span><span>${escapeHtml(t)}</span></li>`
+              `<li class="flex gap-2 text-[13px] text-ink2 leading-relaxed"><span class="text-sub2 shrink-0">${marker}</span><span>${escapeHtml(t)}</span></li>`
           )
           .join('')}</ul>`
-      : '<p class="text-[11px] text-slate-600">—</p>';
+      : '<p class="text-[12px] text-sub2">—</p>';
 
   const sec = (title, content) => `
     <div>
-      <h4 class="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">${title}</h4>
+      <h4 class="text-[12px] font-bold uppercase tracking-widest text-sub mb-2">${title}</h4>
       ${content}
     </div>`;
 
   const sevChip = `<span class="chip ${SEV_CLASS[diag.severity] || 'sev-Sedang'}">${escapeHtml(diag.severity)}</span>`;
   const patChip = `<span class="chip ${PATTERN_CLASS[interp.pattern] || 'pat-NA'}">Pola: ${escapeHtml(interp.pattern || '—')}</span>`;
-  const zoneChip = `<span class="chip bg-slate-800 text-slate-300 border border-slate-700">${escapeHtml(s.zoneLabel || '')}</span>`;
+  const zoneChip = `<span class="chip bg-elev2 text-ink2 border border-line">${escapeHtml(s.zoneLabel || '')}</span>`;
   const refChip = diag.referral && diag.referral.needed
     ? '<span class="chip bg-rose-500/15 text-rose-300 border border-rose-500/40">Perlu rujukan</span>'
     : '<span class="chip bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">Rujukan belum perlu</span>';
@@ -643,60 +910,60 @@ function renderDiagnosis(data) {
     ? `<div class="grid gap-2">${diag.possible_conditions
         .map(
           (c) => `
-        <div class="bg-slate-800/40 border border-slate-700/60 rounded-lg px-3 py-2.5">
+        <div class="bg-elev border border-line rounded-lg px-3 py-2.5">
           <div class="flex items-start justify-between gap-2">
-            <p class="text-[11.5px] font-bold text-slate-200 leading-snug">${escapeHtml(c.name)}</p>
+            <p class="text-[13px] font-bold text-ink leading-snug">${escapeHtml(c.name)}</p>
             <span class="chip ${LIK_CLASS[c.likelihood] || 'lik-Rendah'} shrink-0">${escapeHtml(c.likelihood)}</span>
           </div>
-          <p class="text-[10.5px] text-slate-400 mt-1 leading-relaxed">${escapeHtml(c.rationale)}</p>
+          <p class="text-[12px] text-sub mt-1 leading-relaxed">${escapeHtml(c.rationale)}</p>
         </div>`
         )
         .join('')}</div>`
-    : '<p class="text-[11px] text-slate-600">Tidak ada dugaan kondisi yang dapat disusun dari data ini.</p>';
+    : '<p class="text-[12px] text-sub2">Tidak ada dugaan kondisi yang dapat disusun dari data ini.</p>';
 
   const metric = (label, value) => `
-    <div class="bg-slate-900/60 border border-slate-700/50 rounded-lg px-2 py-1.5">
-      <p class="text-[9.5px] text-slate-500">${label}</p>
-      <p class="text-[11px] font-bold text-slate-200">${value}</p>
+    <div class="bg-elev2 border border-line rounded-lg px-2 py-1.5">
+      <p class="text-[12px] text-sub">${label}</p>
+      <p class="text-[12px] font-bold text-ink">${value}</p>
     </div>`;
 
   const fuCol = (title, items, color) => `
-    <div class="bg-slate-800/40 border border-slate-700/60 rounded-xl p-3">
-      <h4 class="text-[10px] font-bold uppercase tracking-widest ${color} mb-2">${title}</h4>
+    <div class="bg-elev border border-line rounded-xl p-3">
+      <h4 class="text-[12px] font-bold uppercase tracking-widest ${color} mb-2">${title}</h4>
       ${list(items, '›')}
     </div>`;
 
   box.innerHTML = `
     <div class="flex flex-wrap items-center gap-2 mb-4">
       ${sevChip}${patChip}${zoneChip}${refChip}
-      <span class="text-[10px] text-slate-500 ml-auto">keyakinan ${diag.confidence}%</span>
+      <span class="text-[12px] text-sub ml-auto">keyakinan ${diag.confidence}%</span>
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
       <div class="lg:col-span-2 space-y-4">
-        <p class="text-[13px] text-slate-200 leading-relaxed">${escapeHtml(diag.summary)}</p>
+        <p class="text-[13px] text-ink leading-relaxed">${escapeHtml(diag.summary)}</p>
 
-        <div class="bg-slate-800/30 border border-slate-700/50 rounded-xl p-3">
-          <h4 class="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">Interpretasi PEF</h4>
-          <div class="flex items-center justify-between gap-2 text-[11.5px]">
-            <span class="text-slate-400">Kategori</span>
-            <span class="font-semibold text-slate-200">${escapeHtml(interp.pef_category || '—')}</span>
+        <div class="bg-elev border border-line rounded-xl p-3">
+          <h4 class="text-[12px] font-bold uppercase tracking-widest text-sub mb-2">Interpretasi PEF</h4>
+          <div class="flex items-center justify-between gap-2 text-[13px]">
+            <span class="text-sub">Kategori</span>
+            <span class="font-semibold text-ink">${escapeHtml(interp.pef_category || '—')}</span>
           </div>
-          <p class="text-[10.5px] text-slate-400 mt-2 leading-relaxed">${escapeHtml(interp.pattern_reason || '')}</p>
+          <p class="text-[12px] text-sub mt-2 leading-relaxed">${escapeHtml(interp.pattern_reason || '')}</p>
         </div>
 
         ${sec('Kemungkinan Kondisi', conditions)}
 
         ${sec('Temuan', list(diag.findings, '•'))}
 
-        <div class="bg-slate-800/30 border border-slate-700/50 rounded-xl p-3">
+        <div class="bg-elev border border-line rounded-xl p-3">
           <div class="flex items-center justify-between gap-2 mb-2">
-            <h4 class="text-[10px] font-bold uppercase tracking-widest text-slate-500">Kualitas Teknik</h4>
+            <h4 class="text-[12px] font-bold uppercase tracking-widest text-sub">Kualitas Teknik</h4>
             <span class="chip ${(diag.quality && diag.quality.technique === 'Baik') ? 'sev-Normal' : (diag.quality && diag.quality.technique === 'Cukup') ? 'sev-Sedang' : 'sev-Berat'}">
               ${escapeHtml((diag.quality && diag.quality.technique) || '—')}
             </span>
           </div>
-          <p class="text-[10.5px] text-slate-400 leading-relaxed">${escapeHtml((diag.quality && diag.quality.note) || '')}</p>
+          <p class="text-[12px] text-sub leading-relaxed">${escapeHtml((diag.quality && diag.quality.note) || '')}</p>
           <div class="grid grid-cols-4 gap-2 mt-2.5">
             ${metric('Variabilitas', q.spreadPct != null ? q.spreadPct + '%' : '—')}
             ${metric('Selisih 2 terbaik', q.bestTwoGapPct != null ? q.bestTwoGapPct + '%' : '—')}
@@ -707,46 +974,46 @@ function renderDiagnosis(data) {
       </div>
 
       <div class="space-y-3">
-        <div class="bg-slate-800/40 border border-slate-700/60 rounded-xl p-3">
-          <h4 class="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">Ringkasan Angka</h4>
-          <dl class="space-y-1.5 text-[10.5px]">
-            <div class="flex justify-between gap-2"><dt class="text-slate-500">PEF terbaik</dt><dd class="text-slate-200 font-semibold">${s.pefBest} L/min</dd></div>
-            <div class="flex justify-between gap-2"><dt class="text-slate-500">Prediksi</dt><dd class="text-slate-200 font-semibold">${s.targetPef} L/min</dd></div>
-            <div class="flex justify-between gap-2"><dt class="text-slate-500">Capaian</dt><dd class="text-slate-200 font-semibold">${s.pct}%</dd></div>
-            <div class="flex justify-between gap-2"><dt class="text-slate-500">Rentang</dt><dd class="text-slate-200 font-semibold">${q.spread != null ? q.spread + ' L/min' : '—'}</dd></div>
-            <div class="flex justify-between gap-2"><dt class="text-slate-500">Jumlah tiupan</dt><dd class="text-slate-200 font-semibold">${s.attemptCount}</dd></div>
+        <div class="bg-elev border border-line rounded-xl p-3">
+          <h4 class="text-[12px] font-bold uppercase tracking-widest text-sub mb-2">Ringkasan Angka</h4>
+          <dl class="space-y-1.5 text-[12px]">
+            <div class="flex justify-between gap-2"><dt class="text-sub">PEF terbaik</dt><dd class="text-ink font-semibold">${s.pefBest} L/min</dd></div>
+            <div class="flex justify-between gap-2"><dt class="text-sub">Prediksi</dt><dd class="text-ink font-semibold">${s.targetPef} L/min</dd></div>
+            <div class="flex justify-between gap-2"><dt class="text-sub">Capaian</dt><dd class="text-ink font-semibold">${s.pct}%</dd></div>
+            <div class="flex justify-between gap-2"><dt class="text-sub">Rentang</dt><dd class="text-ink font-semibold">${q.spread != null ? q.spread + ' L/min' : '—'}</dd></div>
+            <div class="flex justify-between gap-2"><dt class="text-sub">Jumlah tiupan</dt><dd class="text-ink font-semibold">${s.attemptCount}</dd></div>
           </dl>
         </div>
 
         ${
           diag.red_flags && diag.red_flags.length
             ? `<div class="bg-rose-500/10 border border-rose-500/30 rounded-xl p-3">
-                 <h4 class="text-[10px] font-bold uppercase tracking-widest text-rose-300 mb-2">Tanda Bahaya</h4>
+                 <h4 class="text-[12px] font-bold uppercase tracking-widest text-rose-300 mb-2">Tanda Bahaya</h4>
                  ${list(diag.red_flags, '!')}
                </div>`
             : ''
         }
 
-        <div class="bg-slate-800/40 border border-slate-700/60 rounded-xl p-3">
-          <h4 class="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">Rujukan</h4>
-          <p class="text-[10.5px] text-slate-400 leading-relaxed">${escapeHtml((diag.referral && diag.referral.reason) || '—')}</p>
+        <div class="bg-elev border border-line rounded-xl p-3">
+          <h4 class="text-[12px] font-bold uppercase tracking-widest text-sub mb-2">Rujukan</h4>
+          <p class="text-[12px] text-sub leading-relaxed">${escapeHtml((diag.referral && diag.referral.reason) || '—')}</p>
         </div>
 
         ${
           diag.mode === 'rule'
             ? `<div class="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3">
-                 <p class="text-[11px] text-amber-300 font-semibold">Mode aturan (tanpa AI)</p>
-                 <p class="text-[10.5px] text-amber-400/80 mt-1 leading-relaxed">${escapeHtml(diag.note || 'API key AI belum dikonfigurasi.')}</p>
+                 <p class="text-[12px] text-amber-300 font-semibold">Mode aturan (tanpa AI)</p>
+                 <p class="text-[12px] text-amber-400/80 mt-1 leading-relaxed">${escapeHtml(diag.note || 'API key AI belum dikonfigurasi.')}</p>
                </div>`
             : ''
         }
 
-        <div class="bg-slate-800/40 border border-slate-700/60 rounded-xl p-3">
-          <h4 class="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">Metadata</h4>
-          <dl class="space-y-1 text-[10.5px]">
-            <div class="flex justify-between gap-2"><dt class="text-slate-500">Provider</dt><dd class="text-slate-300 font-medium">${escapeHtml(diag.provider)}</dd></div>
-            <div class="flex justify-between gap-2"><dt class="text-slate-500">Model</dt><dd class="text-slate-300 font-medium truncate max-w-[140px]">${escapeHtml(diag.model)}</dd></div>
-            <div class="flex justify-between gap-2"><dt class="text-slate-500">Latensi</dt><dd class="text-slate-300 font-medium">${diag.latencyMs || 0} ms</dd></div>
+        <div class="bg-elev border border-line rounded-xl p-3">
+          <h4 class="text-[12px] font-bold uppercase tracking-widest text-sub mb-2">Metadata</h4>
+          <dl class="space-y-1 text-[12px]">
+            <div class="flex justify-between gap-2"><dt class="text-sub">Provider</dt><dd class="text-ink2 font-medium">${escapeHtml(diag.provider)}</dd></div>
+            <div class="flex justify-between gap-2"><dt class="text-sub">Model</dt><dd class="text-ink2 font-medium truncate max-w-[140px]">${escapeHtml(diag.model)}</dd></div>
+            <div class="flex justify-between gap-2"><dt class="text-sub">Latensi</dt><dd class="text-ink2 font-medium">${diag.latencyMs || 0} ms</dd></div>
           </dl>
         </div>
       </div>
@@ -759,22 +1026,22 @@ function renderDiagnosis(data) {
     </div>
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
-      <div class="bg-slate-800/40 border border-slate-700/60 rounded-xl p-3">
-        <h4 class="text-[10px] font-bold uppercase tracking-widest text-cyan-300 mb-2">Pemeriksaan Lanjutan</h4>
+      <div class="bg-elev border border-line rounded-xl p-3">
+        <h4 class="text-[12px] font-bold uppercase tracking-widest text-accent mb-2">Pemeriksaan Lanjutan</h4>
         ${list(diag.recommended_tests, '＋')}
       </div>
-      <div class="bg-slate-800/40 border border-slate-700/60 rounded-xl p-3">
-        <h4 class="text-[10px] font-bold uppercase tracking-widest text-violet-300 mb-2">Edukasi Pasien</h4>
+      <div class="bg-elev border border-line rounded-xl p-3">
+        <h4 class="text-[12px] font-bold uppercase tracking-widest text-violet-300 mb-2">Edukasi Pasien</h4>
         ${list(diag.patient_education, '·')}
       </div>
     </div>
 
-    <div class="mt-3 bg-slate-800/30 border border-slate-700/50 rounded-xl p-3">
-      <h4 class="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1.5">Batasan Pemeriksaan</h4>
-      <p class="text-[10.5px] text-slate-400 leading-relaxed">${escapeHtml(diag.limitations || '')}</p>
+    <div class="mt-3 bg-elev border border-line rounded-xl p-3">
+      <h4 class="text-[12px] font-bold uppercase tracking-widest text-sub mb-1.5">Batasan Pemeriksaan</h4>
+      <p class="text-[12px] text-sub leading-relaxed">${escapeHtml(diag.limitations || '')}</p>
     </div>
 
-    <p class="text-[10px] text-slate-600 mt-4 border-t border-slate-800 pt-3 leading-relaxed">${escapeHtml(diag.disclaimer || '')}</p>`;
+    <p class="text-[12px] text-sub2 mt-4 border-t border-line pt-3 leading-relaxed">${escapeHtml(diag.disclaimer || '')}</p>`;
 }
 
 /* ───────────────── Aksi ───────────────── */
@@ -798,9 +1065,9 @@ async function akhiriSesi() {
     el('pef-value').textContent = '0';
     el('target-value').textContent = '—';
     el('pct-value').textContent = '—';
-    el('patient-info').innerHTML = '<span class="text-slate-500">Belum ada sesi.</span>';
+    el('patient-info').innerHTML = '<span class="text-sub">Belum ada sesi.</span>';
     el('tabel-riwayat').innerHTML = '';
-    el('diagnosa-body').innerHTML = '<div class="border border-dashed border-slate-700 rounded-xl p-6 text-center text-xs text-slate-500">Sesi selesai.</div>';
+    el('diagnosa-body').innerHTML = '<div class="border border-dashed border-line rounded-xl p-6 text-center text-xs text-sub">Sesi selesai.</div>';
     const badge = el('zone-badge');
     badge.className = 'zone zone-menunggu w-full text-center py-3 rounded-xl font-bold text-[13px]';
     badge.textContent = 'Menunggu Data…';
@@ -819,16 +1086,16 @@ async function tesAI(scope) {
   btn.disabled = true;
   btn.textContent = 'Menghubungi…';
   out.textContent = inModal ? 'Menghubungi AI…' : '';
-  out.className = inModal ? 'text-[10px] text-slate-400' : 'text-[10px] font-semibold';
+  out.className = inModal ? 'text-[12px] text-sub' : 'text-[12px] font-semibold';
 
   try {
     const r = await api('/api/ai/test', { method: 'POST' });
     out.className = inModal
-      ? 'text-[10px] font-semibold text-emerald-400'
-      : 'text-[10px] font-semibold text-emerald-400';
+      ? 'text-[12px] font-semibold text-emerald-400'
+      : 'text-[12px] font-semibold text-emerald-400';
     out.textContent = `OK · ${r.model} · ${r.latencyMs} ms`;
   } catch (err) {
-    out.className = 'text-[10px] font-semibold text-rose-400';
+    out.className = 'text-[12px] font-semibold text-rose-400';
     out.textContent = err.message.slice(0, 80);
   } finally {
     btn.disabled = false;
@@ -888,7 +1155,9 @@ function escapeHtml(str) {
 
 /* ───────────────── Start ───────────────── */
 
-initChart();
+terapkanTema(temaAwal());   // kelas tema + ikon tombol
+initChart();                // chart membaca warna dari tema aktif
+terapkanTemaChart();        // pastikan warna chart ikut tema
 boot();
 </script>
 </body>

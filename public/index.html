@@ -403,9 +403,152 @@
   .lap-link:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; }
 
   /* ── Cetak / simpan PDF ────────────────────────────────────── */
-  .kop-laporan { display: none; }
+  .kop-laporan,
+  .kaki-laporan { display: none; }
 
-  /* Header utama: tetap berada di alur dokumen saat halaman dibuka (tidak ada
+  /* ══════════════════════════════════════════════════════════════
+     TEMPLATE LAPORAN "DIAGNOSA"
+     Mengikuti template Cream Simple Modern Business Studio:
+     judul besar, blok identitas, kotak nama pasien, dan footer
+     berisi ketentuan + kontak. Palet: aksen #6C9285 di atas
+     latar krem #FEFDF8.
+     ══════════════════════════════════════════════════════════════ */
+  .tmpl {
+    --tmpl-accent: #6C9285;
+    --tmpl-accent-dark: #55796D;
+    --tmpl-bg: #FEFDF8;
+    --tmpl-ink: #24352F;
+    --tmpl-muted: #7C9189;
+    --tmpl-rule: #D9E2DC;
+  }
+
+  /* ── Kop halaman: judul kiri, logo + kotak nama kanan ── */
+  .tmpl-head {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: start;
+    gap: 28px;
+  }
+  .tmpl-judul {
+    font-size: 46px;
+    line-height: 1;
+    font-weight: 800;
+    letter-spacing: -.015em;
+    color: var(--tmpl-accent);
+    margin: 0;
+  }
+  .tmpl-subjudul {
+    margin: 10px 0 0;
+    font-size: 11.5px;
+    line-height: 1.65;
+    font-weight: 500;
+    color: var(--tmpl-muted);
+    max-width: 260px;
+  }
+  .tmpl-sepisah {
+    width: 34px;
+    height: 3px;
+    background: var(--tmpl-accent);
+    margin-top: 16px;
+    border-radius: 2px;
+  }
+  .tmpl-kanan {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 10px;
+  }
+  .tmpl-logo {
+    height: 52px;
+    width: auto;
+    object-fit: contain;
+  }
+  /* Kotak nama pasien */
+  .tmpl-kotak {
+    background: var(--tmpl-accent);
+    color: #FFFFFF;
+    padding: 15px 26px;
+    min-width: 240px;
+    border-radius: 3px;
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    text-align: center;
+  }
+  .tmpl-kotak-label {
+    font-size: 12.5px;
+    font-weight: 700;
+    letter-spacing: .01em;
+    white-space: nowrap;
+  }
+  .tmpl-kotak-nilai {
+    font-size: 13px;
+    font-weight: 600;
+    color: #FFFFFF;
+    word-break: break-word;
+  }
+
+  /* ── Baris ringkasan pemeriksaan ── */
+  .tmpl-info {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px 18px;
+    margin-top: 20px;
+    padding: 13px 0 0;
+    border-top: 1px solid var(--tmpl-rule);
+  }
+  .tmpl-info-item span {
+    display: block;
+    font-size: 8.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .1em;
+    color: var(--tmpl-muted);
+    margin-bottom: 3px;
+  }
+  .tmpl-info-item strong {
+    display: block;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--tmpl-ink);
+    line-height: 1.35;
+  }
+
+  /* ── Footer: ketentuan kiri, kontak kanan ── */
+  .tmpl-foot {
+    margin-top: 26px;
+    padding-top: 16px;
+    border-top: 1px solid var(--tmpl-rule);
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 24px;
+    align-items: start;
+  }
+  .tmpl-foot h4 {
+    margin: 0 0 6px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--tmpl-accent);
+  }
+  .tmpl-foot p {
+    margin: 0;
+    font-size: 9.5px;
+    line-height: 1.65;
+    color: var(--tmpl-muted);
+    max-width: 340px;
+  }
+  .tmpl-kontak {
+    text-align: right;
+    font-size: 9.5px;
+    line-height: 1.75;
+    color: var(--tmpl-muted);
+    white-space: nowrap;
+  }
+  .tmpl-kontak a { color: inherit; text-decoration: none; }
+
+  /* ── Kop utama: tetap berada di alur dokumen saat halaman dibuka (tidak ada
      ruang kosong), lalu menempel di atas saat di-scroll. Karena memakai sticky,
      header tidak pernah meninggalkan tempatnya sehingga tidak ada celah di atas. */
   .app-header {
@@ -612,53 +755,78 @@
   }
 
   @media print {
-    @page { margin: 12mm; }
+    @page { size: A4; margin: 14mm 14mm 12mm; }
     html {
       --c-app: #FFFFFF; --c-card: #FFFFFF; --c-elev: #FFFFFF; --c-elev2: #FFFFFF;
-      --c-ink: #000000; --c-ink2: #1F2937; --c-sub: #475569; --c-sub2: #475569;
-      --c-line: #CBD5E1; --c-accent: #0E7C86; --c-accent-soft: #EEF7F7;
-      --c-accent-line: #9BC5C8; --c-accent-ink: #FFFFFF; --c-shadow: none;
+      --c-ink: #24352F; --c-ink2: #2F443D; --c-sub: #556B63; --c-sub2: #556B63;
+      --c-line: #D9E2DC; --c-accent: #6C9285; --c-accent-soft: #EEF4F0;
+      --c-accent-line: #B9CEC4; --c-accent-ink: #FFFFFF; --c-shadow: none;
     }
     body { background: #FFFFFF !important; }
     * { box-shadow: none !important; text-shadow: none !important; }
     .no-print, #modal-pasien { display: none !important; }
 
-    /* Kop laporan hanya muncul di PDF, tidak mengganggu dashboard. */
+    /* Kontainer laporan memakai lebar A4 penuh agar template rapi. */
+    body > div.max-w-7xl {
+      max-width: none !important;
+      width: 100% !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      gap: 0 !important;
+    }
+
+    /* ── Template kop "DIAGNOSA" ── */
     .kop-laporan {
       display: block !important;
-      color: #000000 !important;
-      border-bottom: 2px solid #0E7C86;
-      padding-bottom: 10px;
-      margin-bottom: 16px;
+      color: #24352F !important;
+      background: #FEFDF8 !important;
+      border-radius: 6px;
+      padding: 22px 26px 18px;
+      margin-bottom: 14px;
+      border: 1px solid #E8EDE9;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
-    .kop-grid { display: flex !important; align-items: flex-start; justify-content: space-between; gap: 16px; }
-    .kop-brand { display: flex !important; align-items: flex-start; gap: 10px; }
-    .kop-logos { display: flex !important; align-items: center; gap: 6px; flex: none; }
-    .kop-logo { width: 46px !important; height: 46px !important; object-fit: contain; }
-    .kop-logo-sm { width: 38px !important; height: 38px !important; object-fit: contain; }
-    .kop-institusi { font-size: 15px !important; font-weight: 800 !important; color: #14313A !important; }
-    .kop-unit { font-size: 11px !important; font-weight: 600 !important; color: #475569 !important; }
-    .kop-kontak { font-size: 10px !important; color: #475569 !important; line-height: 1.55 !important; }
-    .kop-kontak span { display: block !important; }
-    .kop-judul { text-align: right; }
-    .kop-judul h2 { font-size: 16px !important; font-weight: 800 !important; color: #0E7C86 !important; letter-spacing: .02em; }
-    .kop-judul p { font-size: 11px !important; color: #475569 !important; margin-top: 3px !important; }
-    .kop-meta {
-      display: grid !important;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 8px;
+    .tmpl-judul { font-size: 42px !important; }
+    .tmpl-subjudul { font-size: 11px !important; }
+    .tmpl-logo { height: 50px !important; }
+    .tmpl-kotak { min-width: 232px !important; padding: 13px 22px !important; }
+    .tmpl-info { margin-top: 18px !important; }
+
+    /* ── Kaki laporan "DIAGNOSA" ──
+       Kaki laporan tetap mengalir normal (bukan fixed) supaya hanya
+       muncul satu kali, di halaman terakhir. Jarak ke bawah diberi oleh
+       .tmpl-penjor yang-are spacer di halaman template. */
+    .kaki-laporan {
+      display: block !important;
+      color: #24352F !important;
+      background: #FEFDF8 !important;
+      border: 1px solid #E8EDE9;
+      border-radius: 6px;
+      padding: 16px 22px 18px;
       margin-top: 12px;
-      padding-top: 8px;
-      border-top: 1px solid #CBD5E1;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
-    .kop-meta span { display: block; font-size: 9px; text-transform: uppercase; letter-spacing: .06em; color: #64748B; }
-    .kop-meta strong { display: block; font-size: 11px; color: #14313A; margin-top: 2px; }
+
+    /* Isi laporan */
+    #diagnosa {
+      border: 1px solid #E8EDE9 !important;
+      border-radius: 6px !important;
+      padding: 18px 20px !important;
+    }
+    #diagnosa-body .chip,
+    #diagnosa-body .bg-elev,
+    #diagnosa-body .bg-elev2,
+    #diagnosa-body .bg-accent-soft {
+      border-color: #E3EAE5 !important;
+    }
 
     .lap-toolbar { display: none !important; }
-    details.lap { break-inside: avoid; }
+    details.lap { break-inside: avoid; page-break-inside: avoid; }
     details.lap > summary { cursor: default; }
     details.lap > .lap-isi { display: block !important; }
-    canvas { max-height: 260px; }
+    canvas { max-height: 240px; }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -754,7 +922,7 @@
 <div class="max-w-7xl mx-auto px-4 py-6 w-full flex flex-col gap-5">
 
   <!-- Kop laporan: hanya ditampilkan saat cetak / simpan PDF -->
-  <section id="kop-laporan" class="kop-laporan" aria-hidden="true"></section>
+  <section id="kop-laporan" class="kop-laporan tmpl" aria-hidden="true"></section>
 
   <!-- Header -->
   <header class="no-print app-header flex flex-col md:flex-row md:items-center justify-between gap-4 bg-card border border-line shadow-[var(--c-shadow)] px-5 py-4">
@@ -768,6 +936,7 @@
 
     <div class="flex flex-wrap items-center gap-2">
       <span id="pill-device" class="chip device-off" aria-label="Status perangkat: OFF"><span class="device-dot"></span>Device: OFF</span>
+      <a href="/demo" class="px-3 py-2 text-[12px] font-semibold rounded-xl bg-accent-soft text-accent border border-accent-line hover:brightness-110 transition">Mode Uji</a>
       <button onclick="bukaModal()" class="px-3 py-2 text-[12px] font-semibold rounded-xl bg-accent-soft text-accent border border-accent-line hover:brightness-110 transition">+ Pasien Baru</button>
       <button onclick="resetSesi()" class="px-3 py-2 text-[12px] font-semibold rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/30 hover:bg-rose-500/20 transition">Reset Data</button>
       <button onclick="akhiriSesi()" class="px-3 py-2 text-[12px] font-semibold rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/30 hover:bg-amber-500/20 transition">Akhiri Sesi</button>
@@ -906,6 +1075,10 @@
     <div id="diagnosa-body" role="region" aria-live="polite" aria-label="Hasil diagnosa otomatis" aria-busy="false"></div>
   </section>
 
+  <!-- Kaki laporan: hanya ditampilkan saat cetak / simpan PDF.
+       Diletakkan setelah isi laporan supaya muncul di halaman terakhir. -->
+  <section id="kaki-laporan" class="kaki-laporan tmpl" aria-hidden="true"></section>
+
   <footer class="no-print footer-bs">
     <div class="footer-watermark" aria-hidden="true"><span>B</span><span>R</span><span>E</span><span>A</span><span>T</span><span>H</span><span>E</span><span>S</span><span>Y</span><span>N</span><span>C</span></div>
     <div class="footer-watermark-line" aria-hidden="true"></div>
@@ -979,6 +1152,7 @@ const IDENTITAS_LAPORAN = {
   email: 'breathesync@gmail.com',
   website: 'profilesmartspirometry.vercel.app',
   logo: '/breathesync-logo.png',
+  logoWide: '/breathesync-logo-wide.png',
   logo2: '/logo-spirometry.png',
 };
 
@@ -1546,7 +1720,7 @@ function setSemuaLaporan(buka) {
   state.openSections = new Set(buka ? sections.map((d) => d.dataset.sec) : []);
 }
 
-/** Kop laporan yang hanya tampil di hasil cetak / PDF. */
+/** Kop laporan berformat template "DIAGNOSA" — hanya tampil saat cetak / PDF. */
 function renderKopLaporan(data) {
   const box = el('kop-laporan');
   if (!box || !data || !data.session) return;
@@ -1555,52 +1729,78 @@ function renderKopLaporan(data) {
   const p = s.patient || {};
   const ident = IDENTITAS_LAPORAN;
   const aman = (v) => escapeHtml(v == null || v === '' ? '' : String(v));
-  const kontak = [
-    ident.telepon ? `Telp. ${ident.telepon}` : '',
-    ident.email,
-    ident.website,
-    ident.alamat,
-  ]
-    .filter(Boolean)
-    .map((v) => `<span>${aman(v)}</span>`)
-    .join('');
 
   const statusPerangkat =
     data.device && data.device.online ? 'ON' : data.device ? 'OFF' : '—';
 
-  const meta = [
-    ['Pasien', p.name || '—'],
-    ['Sesi', `#${s.id}`],
-    ['Waktu pemeriksaan', fmtWaktuLengkap(s.createdAt)],
+  const info = [
+    ['No. Sesi', `#${s.id}`],
+    ['Waktu Pemeriksaan', fmtWaktuLengkap(s.createdAt)],
     ['Perangkat', statusPerangkat],
+    ['Jumlah Tiupan', `${s.attemptCount || 0} kali`],
   ];
 
   box.innerHTML = `
-    <div class="kop-grid">
-      <div class="kop-brand">
-        <div class="kop-logos">
-          <img src="${aman(ident.logo || '/breathesync-logo.png')}" alt="" class="kop-logo">
-          ${ident.logo2 ? `<img src="${aman(ident.logo2)}" alt="" class="kop-logo-sm">` : ''}
-        </div>
-        <div>
-          <div class="kop-institusi">${aman(ident.institusi || 'BreatheSync')}</div>
-          <div class="kop-unit">${aman(ident.unit || 'Smart Spirometry')}</div>
-          <div class="kop-kontak">${kontak}</div>
-        </div>
+    <div class="tmpl-head">
+      <div>
+        <h1 class="tmpl-judul">DIAGNOSA</h1>
+        <p class="tmpl-subjudul">
+          Smart Spirometry<br>
+          Platform pemantauan fungsi paru<br>
+          dan peak flow berbasis IoT
+        </p>
+        <div class="tmpl-sepisah" aria-hidden="true"></div>
       </div>
-      <div class="kop-judul">
-        <h2>LAPORAN HASIL PEMERIKSAAN FUNGSI PARU</h2>
-        <p>Dihasilkan otomatis oleh Smart Spirometry · ${fmtWaktuLengkap(Date.now())}</p>
+      <div class="tmpl-kanan">
+        <img src="${aman(ident.logoWide || '/breathesync-logo-wide.png')}"
+             alt="BreatheSync" class="tmpl-logo">
+        <div class="tmpl-kotak">
+          <span class="tmpl-kotak-label">Nama Pasien :</span>
+          <span class="tmpl-kotak-nilai">${aman(p.name || '—')}</span>
+        </div>
       </div>
     </div>
-    <div class="kop-meta">
-      ${meta
+
+    <div class="tmpl-info">
+      ${info
         .map(
           ([label, value]) =>
-            `<div><span>${label}</span><strong>${aman(value)}</strong></div>`
+            `<div class="tmpl-info-item"><span>${aman(label)}</span><strong>${aman(value)}</strong></div>`
         )
         .join('')}
     </div>`;
+}
+
+/** Kaki laporan: ketentuan layanan + kontak, sesuai template. */
+function renderKakiLaporan(data) {
+  const box = el('kaki-laporan');
+  if (!box || !data || !data.session) return;
+
+  const ident = IDENTITAS_LAPORAN;
+  const aman = (v) => escapeHtml(v == null || v === '' ? '' : String(v));
+
+  box.innerHTML = `
+    <div class="tmpl-foot">
+      <div>
+        <h4>Terms and Conditions</h4>
+        <p>
+          Hasil pemeriksaan otomatis berbasis IoT dan AI untuk pemantauan awal.
+          Bukan pengganti diagnosis medis profesional; harap konsultasikan
+          dengan dokter.
+        </p>
+      </div>
+      <div class="tmpl-kontak">
+        ${ident.telepon ? `<div>${aman(formatTelepon(ident.telepon))}</div>` : ''}
+        ${ident.email ? `<div>${aman(ident.email)}</div>` : ''}
+        ${ident.alamat ? `<div>${aman(ident.alamat)}</div>` : ''}
+      </div>
+    </div>`;
+}
+
+/** +62895421169504 → +62 895421169504 (spasi setelah kode negara). */
+function formatTelepon(nomor) {
+  const bersih = String(nomor).replace(/\s+/g, '');
+  return bersih.replace(/^(\+\d{2})(\d+)$/, '$1 $2');
 }
 
 /** Fallback bila diagnosis lama belum punya ringkasan data_basis. */
@@ -1674,6 +1874,7 @@ function renderDiagnosis(data) {
   el('btn-cetak').classList.remove('hidden');
   setTombolPdf(true);
   renderKopLaporan(data);
+  renderKakiLaporan(data);
 
   const q = diag.qualityMetrics || {};
   const interp = diag.interpretation || {};
@@ -2042,6 +2243,7 @@ function unduhPdf() {
   if (!state.data || !state.data.diagnosis) return;
 
   renderKopLaporan(state.data);
+  renderKakiLaporan(state.data);
   judulSebelumPdf = document.title;
   document.title = `Laporan Smart Spirometry - ${state.data.session.patient.name}`;
 
@@ -2085,7 +2287,10 @@ function escapeHtml(str) {
 
 // Saat dicetak, semua rincian harus ikut tercetak meski sedang dilipat.
 window.addEventListener('beforeprint', () => {
-  if (state.data && state.data.diagnosis) renderKopLaporan(state.data);
+  if (state.data && state.data.diagnosis) {
+    renderKopLaporan(state.data);
+    renderKakiLaporan(state.data);
+  }
   document.querySelectorAll('#diagnosa-body details.lap').forEach((d) => {
     d.dataset.sebelumCetak = d.open ? '1' : '0';
     d.open = true;

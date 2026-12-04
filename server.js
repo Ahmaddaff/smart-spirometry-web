@@ -475,6 +475,11 @@ app.post('/api/ai/test', async (req, res) => {
   });
 });
 
+// Mode uji tanpa hardware: halaman demo terpisah untuk pengujian perangkat.
+app.get('/demo', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'demo.html'));
+});
+
 // SPA fallback (sintaks wildcard Express 4)
 app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));

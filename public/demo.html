@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mode Uji Tanpa Hardware · Smart Spirometry</title>
+<link rel="icon" type="image/png" href="/logo-spirometry.png">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script>
+  tailwind.config = {
+    darkMode: 'class',
+    theme: {
+      extend: {
+        colors: {
+          app: 'var(--c-app)', card: 'var(--c-card)', elev: 'var(--c-elev)',
+          elev2: 'var(--c-elev2)', ink: 'var(--c-ink)', ink2: 'var(--c-ink2)',
+          sub: 'var(--c-sub)', sub2: 'var(--c-sub2)', line: 'var(--c-line)',
+          accent: 'var(--c-accent)', accent2: 'var(--c-accent2)',
+          'accent-ink': 'var(--c-accent-ink)', 'accent-soft': 'var(--c-accent-soft)',
+          'accent-line': 'var(--c-accent-line)',
+        },
+        fontFamily: { sans: ['"Plus Jakarta Sans"', 'Inter', 'system-ui', 'sans-serif'] },
+      },
+    },
+  };
+</script>
+<style>
+  html {
+    color-scheme: dark;
+    --c-app: #0E131F; --c-card: #1E2640; --c-elev: #242E4E; --c-elev2: #1A2340;
+    --c-ink: #F8FAFC; --c-ink2: #CBD5E1; --c-sub: #94A3B8; --c-sub2: #8F9DB8;
+    --c-line: #2A3554; --c-accent: #00D4B2; --c-accent2: #22E0A1;
+    --c-accent-ink: #062B26; --c-accent-soft: rgba(0,212,178,.16);
+    --c-accent-line: rgba(0,212,178,.32); --c-overlay: rgba(10,14,24,.82);
+    --c-shadow: 0 1px 2px rgba(0,0,0,.35), 0 14px 34px -14px rgba(0,0,0,.55);
+  }
+  html.light {
+    color-scheme: light;
+    --c-app: #F5FAFA; --c-card: #FFFFFF; --c-elev: #F1F7F7; --c-elev2: #F7FBFB;
+    --c-ink: #14313A; --c-ink2: #26424B; --c-sub: #5A7184; --c-sub2: #64798A;
+    --c-line: #DCE8E8; --c-accent: #0E7C86; --c-accent2: #0FA3AE;
+    --c-accent-ink: #FFFFFF; --c-accent-soft: #E8F4F4; --c-accent-line: #A9CDD0;
+    --c-overlay: rgba(16,49,58,.45);
+    --c-shadow: 0 1px 2px rgba(16,49,58,.06), 0 10px 26px -14px rgba(16,49,58,.28);
+  }
+  body { font-family: "Plus Jakarta Sans", Inter, system-ui, sans-serif; }
+
+  .zona-hijau  { background: rgba(34,197,94,.14);  color:#4ADE80; border-color:rgba(34,197,94,.35); }
+  .zona-kuning { background: rgba(234,179,8,.14);  color:#FACC15; border-color:rgba(234,179,8,.35); }
+  .zona-merah  { background: rgba(239,68,68,.14);  color:#F87171; border-color:rgba(239,68,68,.35); }
+  html.light .zona-hijau  { color:#15803D; }
+  html.light .zona-kuning { color:#A16207; }
+  html.light .zona-merah  { color:#B91C1C; }
+
+  .skeleton { background: linear-gradient(90deg,var(--c-elev) 25%,var(--c-elev2) 50%,var(--c-elev) 75%);
+    background-size:200% 100%; animation: shimmer 1.4s infinite; border-radius:6px; }
+  @keyframes shimmer { from{background-position:200% 0} to{background-position:-200% 0} }
+
+  /* ── Template PDF (sama persis dengan index.html) ── */
+  .tmpl { --tmpl-accent:#6C9285; --tmpl-bg:#FEFDF8; --tmpl-ink:#24352F;
+          --tmpl-muted:#7C9189; --tmpl-rule:#D9E2DC; }
+  .kop-laporan, .kaki-laporan { display:none; }
+  .tmpl-head { display:grid; grid-template-columns:1fr auto; align-items:start; gap:28px; }
+  .tmpl-judul { font-size:46px; line-height:1; font-weight:800; letter-spacing:-.015em;
+    color:var(--tmpl-accent); margin:0; }
+  .tmpl-subjudul { margin:10px 0 0; font-size:11.5px; line-height:1.65; font-weight:500;
+    color:var(--tmpl-muted); max-width:260px; }
+  .tmpl-sepisah { width:34px; height:3px; background:var(--tmpl-accent); margin-top:16px; border-radius:2px; }
+  .tmpl-kanan { display:flex; flex-direction:column; align-items:flex-end; gap:10px; }
+  .tmpl-logo { height:52px; width:auto; object-fit:contain; }
+  .tmpl-kotak { background:var(--tmpl-accent); color:#FFF; padding:15px 26px; min-width:240px;
+    border-radius:3px; display:flex; align-items:baseline; justify-content:center; gap:8px;
+    flex-wrap:wrap; text-align:center; }
+  .tmpl-kotak-label { font-size:12.5px; font-weight:700; white-space:nowrap; }
+  .tmpl-kotak-nilai { font-size:13px; font-weight:600; color:#FFF; word-break:break-word; }
+  .tmpl-info { display:grid; grid-template-columns:repeat(4,1fr); gap:14px 18px; margin-top:20px;
+    padding:13px 0 0; border-top:1px solid var(--tmpl-rule); }
+  .tmpl-info-item span { display:block; font-size:8.5px; font-weight:700; text-transform:uppercase;
+    letter-spacing:.1em; color:var(--tmpl-muted); margin-bottom:3px; }
+  .tmpl-info-item strong { display:block; font-size:11.5px; font-weight:700; color:var(--tmpl-ink); line-height:1.35; }
+  .tmpl-foot { margin-top:26px; padding-top:16px; border-top:1px solid var(--tmpl-rule);
+    display:grid; grid-template-columns:1fr auto; gap:24px; align-items:start; }
+  .tmpl-foot h4 { margin:0 0 6px; font-size:12px; font-weight:700; color:var(--tmpl-accent); }
+  .tmpl-foot p { margin:0; font-size:9.5px; line-height:1.65; color:var(--tmpl-muted); max-width:340px; }
+  .tmpl-kontak { text-align:right; font-size:9.5px; line-height:1.75; color:var(--tmpl-muted); white-space:nowrap; }
+
+  @media print {
+    @page { size:A4; margin:14mm 14mm 12mm; }
+    html { --c-ink:#24352F; --c-ink2:#2F443D; --c-sub:#556B63; --c-sub2:#556B63;
+           --c-line:#D9E2DC; --c-accent:#6C9285; --c-accent-soft:#EEF4F0;
+           --c-accent-line:#B9CEC4; --c-card:#FFFFFF; --c-elev:#FFFFFF; --c-elev2:#FFFFFF; }
+    body { background:#FFF !important; }
+    * { box-shadow:none !important; text-shadow:none !important; }
+    .no-print { display:none !important; }
+    .kop-laporan { display:block !important; color:#24352F !important; background:#FEFDF8 !important;
+      border:1px solid #E8EDE9; border-radius:6px; padding:22px 26px 18px; margin-bottom:14px;
+      break-inside:avoid; page-break-inside:avoid; }
+    .kaki-laporan { display:block !important; color:#24352F !important; background:#FEFDF8 !important;
+      border:1px solid #E8EDE9; border-radius:6px; padding:16px 22px 18px; margin-top:12px;
+      break-inside:avoid; page-break-inside:avoid; }
+    .tmpl-judul { font-size:42px !important; }
+    .tmpl-logo { height:50px !important; }
+    .tmpl-kotak { min-width:232px !important; padding:13px 22px !important; }
+    #isi-laporan { border:1px solid #E8EDE9 !important; border-radius:6px !important; padding:18px 20px !important; }
+  }
+</style>
+</head>
+<body class="bg-app text-ink min-h-screen">
+
+<div class="max-w-6xl mx-auto px-4 py-6 flex flex-col gap-5">
+
+  <!-- ══ HEADER ══ -->
+  <header class="no-print bg-card border border-line rounded-2xl px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4" style="box-shadow:var(--c-shadow)">
+    <div class="flex items-center gap-3">
+      <span class="inline-flex items-center justify-center rounded-xl bg-white px-3 py-1.5 shrink-0">
+        <img src="/breathesync-logo-wide.png" alt="BreatheSync" class="h-7 w-auto block">
+      </span>
+      <div>
+        <h1 class="text-lg font-extrabold leading-tight">Mode Uji Tanpa Hardware</h1>
+        <p class="text-[12px] text-sub">Simulator spirometri — kirim data lewat API sungguhan, tanpa alat fisik</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <span id="pill-ai" class="text-[12px] px-2.5 py-1 rounded-full border border-line text-sub">Cek AI…</span>
+      <button id="btn-tema" onclick="toggleTema()" class="text-[12px] font-semibold px-3 py-1.5 rounded-lg border border-line bg-elev2 text-ink2">🌙</button>
+      <a href="/" class="text-[12px] font-semibold px-3 py-1.5 rounded-lg bg-accent text-accent-ink">Dashboard Utama</a>
+    </div>
+  </header>
+
+  <!-- ══ LANGKAH 1: DATA PASIEN ══ -->
+  <section id="langkah-1" class="no-print bg-card border border-line rounded-2xl p-5">
+    <h2 class="text-[12px] font-bold text-sub uppercase tracking-widest mb-4">Langkah 1 · Data Pasien</h2>
+    <div class="grid md:grid-cols-2 lg:grid-cols-5 gap-3">
+      <div class="lg:col-span-2">
+        <label class="block text-[12px] font-semibold text-ink2 mb-1">Nama Pasien *</label>
+        <input id="in-nama" class="w-full bg-elev2 border border-line rounded-lg px-3 py-2 text-sm text-ink" value="Pasien Uji Coba">
+      </div>
+      <div>
+        <label class="block text-[12px] font-semibold text-ink2 mb-1">Usia (tahun) *</label>
+        <input id="in-usia" type="number" min="1" max="120" class="w-full bg-elev2 border border-line rounded-lg px-3 py-2 text-sm text-ink" value="25">
+      </div>
+      <div>
+        <label class="block text-[12px] font-semibold text-ink2 mb-1">Jenis Kelamin *</label>
+        <select id="in-gender" class="w-full bg-elev2 border border-line rounded-lg px-3 py-2 text-sm text-ink">
+          <option value="L">Laki-laki</option>
+          <option value="P">Perempuan</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-[12px] font-semibold text-ink2 mb-1">Tinggi (cm) *</label>
+        <input id="in-tinggi" type="number" min="80" max="230" class="w-full bg-elev2 border border-line rounded-lg px-3 py-2 text-sm text-ink" value="170">
+      </div>
+      <div>
+        <label class="block text-[12px] font-semibold text-ink2 mb-1">Berat (kg)</label>
+        <input id="in-berat" type="number" min="10" max="300" step="0.1" class="w-full bg-elev2 border border-line rounded-lg px-3 py-2 text-sm text-ink" value="65">
+      </div>
+    </div>
+    <div class="mt-4 flex flex-wrap items-center gap-3">
+      <button id="btn-mulai" onclick="mulaiSesi()" class="px-4 py-2.5 text-sm font-bold rounded-xl bg-accent text-accent-ink hover:brightness-110 transition">
+        Buat Sesi Pengujian
+      </button>
+      <button id="btn-reset" onclick="resetSesi()" class="px-4 py-2.5 text-sm font-semibold rounded-xl bg-elev2 text-ink2 border border-line hover:bg-elev transition">
+        Reset Sesi
+      </button>
+      <p id="pesan-1" class="text-[12px] text-sub"></p>
+    </div>
+  </section>
+
+  <!-- ══ LANGKAH 2: SIMULASI TIUPAN ══ -->
+  <section id="langkah-2" class="no-print bg-card border border-line rounded-2xl p-5 hidden">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+      <h2 class="text-[12px] font-bold text-sub uppercase tracking-widest">Langkah 2 · Simulasi Tiupan</h2>
+      <span id="counter-tiupan" class="text-[12px] font-bold text-accent">0 / 3 tiupan</span>
+    </div>
+
+    <p class="text-[12px] text-sub mb-3">
+      Nilai <strong>PEF (L/min)</strong> dikirim ke <code class="text-accent">POST /api/data</code> persis seperti firmware ESP8266 —
+      jadi alur ingest, deteksi tiupan, dan diagnosa AI ikut teruji.
+    </p>
+
+    <div class="grid md:grid-cols-3 gap-3 mb-4">
+      <div>
+        <label class="block text-[12px] font-semibold text-ink2 mb-1">Nilai PEF tiupan ini (L/min)</label>
+        <input id="in-pef" type="number" min="0" max="2000" class="w-full bg-elev2 border border-line rounded-lg px-3 py-2 text-sm text-ink" value="450">
+        <p class="text-[11px] text-sub2 mt-1">Target prediksi: <span id="target-info" class="font-semibold text-sub">—</span></p>
+      </div>
+      <div class="flex items-end gap-2">
+        <button onclick="kirimTiupan()" class="flex-1 px-4 py-2.5 text-sm font-bold rounded-xl bg-accent text-accent-ink hover:brightness-110 transition">
+          Kirim 1 Tiupan
+        </button>
+        <button onclick="kirimSemua()" class="flex-1 px-4 py-2.5 text-sm font-bold rounded-xl bg-elev2 text-ink2 border border-line hover:bg-elev transition">
+          Kirim 3 Tiupan
+        </button>
+      </div>
+      <div class="bg-elev border border-line rounded-xl px-3 py-2.5">
+        <p class="text-[12px] font-semibold text-ink2 mb-1.5">Skenario cepat</p>
+        <div class="flex flex-wrap gap-1.5">
+          <button onclick="isiNilai(150)" class="text-[11px] px-2 py-1 rounded-md bg-elev2 border border-line text-sub hover:text-ink">Rendah (150)</button>
+          <button onclick="isiNilai(450)" class="text-[11px] px-2 py-1 rounded-md bg-elev2 border border-line text-sub hover:text-ink">Sedang (450)</button>
+          <button onclick="isiNilai(700)" class="text-[11px] px-2 py-1 rounded-md bg-elev2 border border-line text-sub hover:text-ink">Tinggi (700)</button>
+          <button onclick="isiTarget(95)" class="text-[11px] px-2 py-1 rounded-md bg-elev2 border border-line text-sub hover:text-ink">95% target</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="riwayat-tiupan" class="grid grid-cols-3 gap-2"></div>
+  </section>
+
+  <!-- ══ LANGKAH 3: HASIL + PDF ══ -->
+  <section id="langkah-3" class="no-print bg-card border border-line rounded-2xl p-5 hidden">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+      <h2 class="text-[12px] font-bold text-sub uppercase tracking-widest">Langkah 3 · Hasil &amp; Unduh PDF</h2>
+      <div class="flex items-center gap-2">
+        <button id="btn-pdf" onclick="unduhPdf()" disabled
+                class="px-3 py-1.5 text-[12px] font-bold rounded-lg bg-elev2 text-sub border border-line opacity-50 cursor-not-allowed transition">
+          Unduh PDF
+        </button>
+        <button onclick="ulangDiagnosa()" class="px-3 py-1.5 text-[12px] font-semibold rounded-lg bg-elev2 text-ink2 border border-line hover:bg-elev transition">
+          Analisa Ulang
+        </button>
+      </div>
+    </div>
+    <div id="ringkasan-hasil" class="text-[12px] text-sub">Menunggu diagnosa…</div>
+  </section>
+
+  <!-- ══ AREA CETAK (hanya tampil di PDF) ══ -->
+  <section id="kop-laporan" class="kop-laporan tmpl" aria-hidden="true"></section>
+
+  <section id="isi-laporan" class="bg-card border border-line rounded-2xl p-5 hidden">
+    <h3 class="no-print text-[12px] font-bold text-sub uppercase tracking-widest mb-4">Hasil Diagnosa AI</h3>
+    <div id="diagnosa-body"></div>
+  </section>
+
+  <section id="kaki-laporan" class="kaki-laporan tmpl" aria-hidden="true"></section>
+
+</div>
+
+<script>
+'use strict';
+
+const state = {
+  sessionId: null,
+  data: null,
+  required: 3,
+  timer: null,
+  judulSebelumPdf: null,
+  timerSebelumPdf: null,
+};
+
+const el = (id) => document.getElementById(id);
+const esc = (v) => String(v == null ? '' : v)
+  .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+  .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+
+async function api(url, options) {
+  const res = await fetch(url, options);
+  const text = await res.text();
+  let body = null;
+  try { body = text ? JSON.parse(text) : null; } catch { body = { error: text }; }
+  if (!res.ok) throw new Error((body && body.error) || `HTTP ${res.status}`);
+  return body;
+}
+
+/* ── Tema ── */
+const TEMA_KEY = 'demo-tema';
+function temaAktif() { return document.documentElement.classList.contains('light') ? 'light' : 'dark'; }
+function terapkanTema(tema) {
+  document.documentElement.classList.toggle('light', tema === 'light');
+  el('ikon-tema-proxy');
+  const btn = el('btn-tema');
+  if (btn) btn.textContent = tema === 'light' ? '☀️' : '🌙';
+}
+function toggleTema() {
+  const berikut = temaAktif() === 'light' ? 'dark' : 'light';
+  try { localStorage.setItem(TEMA_KEY, berikut); } catch (e) {}
+  terapkanTema(berikut);
+}
+(function initTema() {
+  let t = null;
+  try { t = localStorage.getItem(TEMA_KEY); } catch (e) {}
+  if (t !== 'light' && t !== 'dark') {
+    t = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  }
+  terapkanTema(t);
+})();
+
+/* ── Format ── */
+function fmtWaktu(v) {
+  if (!v) return '—';
+  const d = new Date(v);
+  return isNaN(d) ? '—' : d.toLocaleString('id-ID', {
+    day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+function formatTelepon(n) {
+  const b = String(n).replace(/\s+/g, '');
+  return b.replace(/^(\+\d{2})(\d+)$/, '$1 $2');
+}
+
+/* ── Langkah 1: buat sesi ── */
+async function mulaiSesi() {
+  const btn = el('btn-mulai');
+  const pesan = el('pesan-1');
+  btn.disabled = true;
+  pesan.textContent = 'Membuat sesi…';
+
+  try {
+    const body = {
+      name: el('in-nama').value.trim(),
+      age: Number(el('in-usia').value),
+      gender: el('in-gender').value,
+      heightCm: Number(el('in-tinggi').value),
+      weightKg: el('in-berat').value ? Number(el('in-berat').value) : null,
+      deviceId: 'SIM-DEMO',
+    };
+    const data = await api('/api/sessions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+    state.sessionId = data.session.id;
+    state.data = data;
+    el('target-info').textContent = `${data.session.targetPef} L/min`;
+    pesan.textContent = `Sesi #${data.session.id} aktif.`;
+    el('langkah-2').classList.remove('hidden');
+    el('langkah-3').classList.remove('hidden');
+    el('isi-laporan').classList.remove('hidden');
+    startPolling();
+  } catch (err) {
+    pesan.textContent = 'Gagal: ' + err.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function resetSesi() {
+  if (!state.sessionId) { el('pesan-1').textContent = 'Belum ada sesi aktif.'; return; }
+  try {
+    await api(`/api/session/${state.sessionId}/reset`, { method: 'POST' });
+    state.data = null;
+    el('riwayat-tiupan').innerHTML = '';
+    el('diagnosa-body').innerHTML = '';
+    el('ringkasan-hasil').textContent = 'Menunggu diagnosa…';
+    setTombolPdf(false);
+    el('pesan-1').textContent = `Sesi #${state.sessionId} direset.`;
+    renderKopLaporan();
+    renderKakiLaporan();
+  } catch (err) {
+    el('pesan-1').textContent = 'Gagal reset: ' + err.message;
+  }
+}
+
+/* ── Langkah 2: kirim tiupan lewat API sungguhan ── */
+function isiNilai(v) { el('in-pef').value = v; }
+function isiTarget(persen) {
+  const t = state.data && state.data.session ? state.data.session.targetPef : null;
+  if (t) el('in-pef').value = Math.round(t * persen / 100);
+}
+
+async function kirimTiupan(nilai) {
+  if (!state.sessionId) { alert('Buat sesi dulu di Langkah 1.'); return; }
+  const pressure = Number(nilai != null ? nilai : el('in-pef').value);
+  if (!Number.isFinite(pressure) || pressure < 0 || pressure > 2000) {
+    alert('Nilai PEF harus antara 0 dan 2000 L/min.');
+    return;
+  }
+  try {
+    // Sama persis dengan payload firmware ESP8266.
+    const hasil = await api('/api/data', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        device_id: 'SIM-DEMO',
+        session_id: state.sessionId,
+        pressure,
+        status: zonaDariNilai(pressure),
+      }),
+    });
+    gambarRiwayat(hasil);
+    await refresh();
+  } catch (err) {
+    alert('Gagal mengirim tiupan: ' + err.message);
+  }
+}
+
+async function kirimSemua() {
+  if (!state.sessionId) { alert('Buat sesi dulu di Langkah 1.'); return; }
+  const t = state.data && state.data.session ? state.data.session.targetPef : 400;
+  const sudah = state.data && state.data.session ? state.data.session.attemptCount || 0 : 0;
+  const kurang = Math.max(0, state.required - sudah);
+  if (kurang === 0) {
+    alert(`Jumlah tiupan sudah mencapai ${state.required}. Tekan "Reset Sesi" untuk mengulang.`);
+    return;
+  }
+  // Kirim hanya sisa tiupan yang dibutuhkan.
+  const nilaiDasar = [0.78, 0.86, 0.92];
+  for (let i = 0; i < kurang; i++) {
+    await kirimTiupan(Math.round(t * nilaiDasar[i % nilaiDasar.length]));
+  }
+}
+
+/** Petakan nilai PEF ke status zona mengikuti ambang firmware (500 / 800). */
+function zonaDariNilai(p) {
+  if (p >= 800) return 'Zona Hijau';
+  if (p >= 500) return 'Zona Kuning';
+  return 'Zona Merah';
+}
+
+function gambarRiwayat(hasil) {
+  const box = el('riwayat-tiupan');
+  const s = state.data && state.data.session ? state.data.session : {};
+  // Riwayat tiupan ada di level atas state, bukan di dalam session.
+  const attempts = (state.data && state.data.attempts ? state.data.attempts : []).slice(-3);
+  box.innerHTML = attempts.map((a) => {
+    const z = a.deviceZone || a.zone || '—';
+    const key = a.deviceZoneKey || a.zoneKey || 'kuning';
+    const cls = key === 'hijau' ? 'zona-hijau' : key === 'merah' ? 'zona-merah' : 'zona-kuning';
+    return `<div class="border ${cls} rounded-xl px-3 py-2.5">
+      <p class="text-[11px] font-bold uppercase tracking-wide opacity-80">Tiupan ${a.attemptNo}</p>
+      <p class="text-xl font-black mt-0.5">${a.pressure}</p>
+      <p class="text-[11px] opacity-80">L/min · ${esc(z)}</p>
+    </div>`;
+  }).join('');
+  el('counter-tiupan').textContent = `${s.attemptCount || 0} / ${state.required} tiupan`;
+}
+
+/* ── Polling status ── */
+async function refresh() {
+  if (!state.sessionId) return;
+  try {
+    const data = await api(`/api/session/${state.sessionId}/state`);
+    state.data = data;
+    renderKopLaporan();
+    renderKakiLaporan();
+    renderDiagnosis(data);
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+function startPolling() {
+  if (state.timer) clearInterval(state.timer);
+  state.timer = setInterval(refresh, 1500);
+}
+
+/* ── Diagnosa ── */
+const SEV_CLASS = { 'Ringan': 'sev-Ringan', 'Sedang': 'sev-Sedang', 'Berat': 'sev-Berat' };
+
+function renderDiagnosis(data) {
+  const box = el('diagnosa-body');
+  const s = data.session;
+  const diag = data.diagnosis;
+
+  if (!diag) {
+    const status = s.diagnosisStatus;
+    if (status === 'pending') {
+      box.innerHTML = `<div class="flex items-center gap-3 text-[13px] text-sub">
+        <span class="w-4 h-4 rounded-full border-2 border-accent border-t-transparent animate-spin"></span>
+        AI sedang menganalisis hasil pemeriksaan…</div>`;
+    } else {
+      box.innerHTML = `<p class="text-[13px] text-sub">Menunggu ${state.required} tiupan sebelum diagnosa dijalankan.</p>`;
+    }
+    el('ringkasan-hasil').textContent = `PEF terbaik ${s.pefBest || 0} / target ${s.targetPef} L/min (${s.pct || 0}%).`;
+    setTombolPdf(false);
+    return;
+  }
+
+  setTombolPdf(true);
+  el('ringkasan-hasil').innerHTML =
+    `<strong class="text-ink2">${esc(s.patient.name)}</strong> · ${esc(s.zoneLabel || '')} · ` +
+    `PEF terbaik <strong class="text-ink2">${s.pefBest}</strong> dari target ${s.targetPef} L/min (${s.pct}%) · ` +
+    `tingkat kepastian ${esc(diag.confidence)}%`;
+
+  const list = (items, marker) =>
+    items && items.length
+      ? `<ul class="space-y-1.5">${items.map(t =>
+          `<li class="flex gap-2 text-[13px] text-ink2 leading-relaxed"><span class="text-sub2 shrink-0">${marker}</span><span>${esc(t)}</span></li>`
+        ).join('')}</ul>`
+      : '<p class="text-[12px] text-sub2">—</p>';
+
+  box.innerHTML = `
+    <div class="flex flex-wrap items-center gap-2 mb-3">
+      <span class="chip ${SEV_CLASS[diag.severity] || ''}">${esc(diag.severity)}</span>
+      <span class="chip bg-elev2 text-ink2 border border-line">${esc(s.zoneLabel || '')}</span>
+      <span class="text-[12px] text-sub ml-auto">keyakinan ${esc(diag.confidence)}%</span>
+    </div>
+
+    <div class="rounded-xl border border-accent-line bg-accent-soft p-4 mb-4">
+      <p class="text-[12px] font-bold uppercase tracking-widest text-accent mb-2">Inti Hasil</p>
+      <p class="text-[15px] font-semibold text-ink leading-relaxed">${esc(diag.summary)}</p>
+      <p class="text-[12px] text-sub leading-relaxed mt-2">
+        <span class="font-bold text-ink2">Dasar data pasien:</span> ${esc(diag.data_basis || '')}
+      </p>
+    </div>
+
+    ${diag.possible_conditions && diag.possible_conditions.length ? `
+    <div class="mb-4">
+      <h4 class="text-[12px] font-bold uppercase tracking-widest text-sub mb-2">Kemungkinan Kondisi</h4>
+      <div class="grid gap-2">
+        ${diag.possible_conditions.map(c => `
+          <div class="bg-elev border border-line rounded-lg px-3 py-2.5">
+            <p class="text-[13px] font-bold text-ink leading-snug">${esc(c.name)}</p>
+            <p class="text-[12px] text-sub mt-1 leading-relaxed">${esc(c.rationale)}</p>
+          </div>`).join('')}
+      </div>
+    </div>` : ''}
+
+    ${diag.recommendation && diag.recommendation.length ? `
+    <div class="mb-4">
+      <h4 class="text-[12px] font-bold uppercase tracking-widest text-sub mb-2">Rekomendasi</h4>
+      ${list(diag.recommendation, '›')}
+    </div>` : ''}
+
+    ${diag.patient_education && diag.patient_education.length ? `
+    <div class="mb-4">
+      <h4 class="text-[12px] font-bold uppercase tracking-widest text-sub mb-2">Edukasi Pasien</h4>
+      ${list(diag.patient_education, '›')}
+    </div>` : ''}
+
+    ${diag.red_flags && diag.red_flags.length ? `
+    <div class="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3.5">
+      <h4 class="text-[12px] font-bold uppercase tracking-widest text-rose-300 mb-2">Tanda Bahaya</h4>
+      ${list(diag.red_flags, '!')}
+    </div>` : ''}`;
+}
+
+function setTombolPdf(aktif) {
+  const btn = el('btn-pdf');
+  btn.disabled = !aktif;
+  btn.classList.toggle('opacity-50', !aktif);
+  btn.classList.toggle('cursor-not-allowed', !aktif);
+  btn.classList.toggle('bg-elev2', !aktif);
+  btn.classList.toggle('text-sub', !aktif);
+  btn.classList.toggle('border-line', !aktif);
+  btn.classList.toggle('bg-accent', aktif);
+  btn.classList.toggle('text-accent-ink', aktif);
+  btn.classList.toggle('border-accent', aktif);
+}
+
+async function ulangDiagnosa() {
+  if (!state.sessionId) return;
+  try {
+    await api(`/api/session/${state.sessionId}/diagnose`, { method: 'POST' });
+    await refresh();
+  } catch (err) {
+    alert('Gagal menganalisa ulang: ' + err.message);
+  }
+}
+
+/* ── Kop & kaki laporan (template DIAGNOSA) ── */
+const IDENTITAS_LAPORAN = {
+  telepon: '+62895421169504',
+  email: 'breathesync@gmail.com',
+  alamat: 'Universitas Amikom Purwokerto',
+  logoWide: '/breathesync-logo-wide.png',
+};
+
+function renderKopLaporan() {
+  const box = el('kop-laporan');
+  const data = state.data;
+  if (!box) return;
+  if (!data || !data.session) { box.innerHTML = ''; return; }
+
+  const s = data.session;
+  const p = s.patient || {};
+  const info = [
+    ['No. Sesi', `#${s.id}`],
+    ['Waktu Pemeriksaan', fmtWaktu(s.createdAt)],
+    ['Perangkat', data.device && data.device.online ? 'ON' : 'OFF'],
+    ['Jumlah Tiupan', `${s.attemptCount || 0} kali`],
+  ];
+
+  box.innerHTML = `
+    <div class="tmpl-head">
+      <div>
+        <h1 class="tmpl-judul">DIAGNOSA</h1>
+        <p class="tmpl-subjudul">Smart Spirometry<br>Platform pemantauan fungsi paru<br>dan peak flow berbasis IoT</p>
+        <div class="tmpl-sepisah" aria-hidden="true"></div>
+      </div>
+      <div class="tmpl-kanan">
+        <img src="${esc(IDENTITAS_LAPORAN.logoWide)}" alt="BreatheSync" class="tmpl-logo">
+        <div class="tmpl-kotak">
+          <span class="tmpl-kotak-label">Nama Pasien :</span>
+          <span class="tmpl-kotak-nilai">${esc(p.name || '—')}</span>
+        </div>
+      </div>
+    </div>
+    <div class="tmpl-info">
+      ${info.map(([l, v]) => `<div class="tmpl-info-item"><span>${esc(l)}</span><strong>${esc(v)}</strong></div>`).join('')}
+    </div>`;
+}
+
+function renderKakiLaporan() {
+  const box = el('kaki-laporan');
+  if (!box) return;
+  if (!state.data || !state.data.session) { box.innerHTML = ''; return; }
+  box.innerHTML = `
+    <div class="tmpl-foot">
+      <div>
+        <h4>Terms and Conditions</h4>
+        <p>Hasil pemeriksaan otomatis berbasis IoT dan AI untuk pemantauan awal.
+        Bukan pengganti diagnosis medis profesional; harap konsultasikan dengan dokter.</p>
+      </div>
+      <div class="tmpl-kontak">
+        <div>${esc(formatTelepon(IDENTITAS_LAPORAN.telepon))}</div>
+        <div>${esc(IDENTITAS_LAPORAN.email)}</div>
+        <div>${esc(IDENTITAS_LAPORAN.alamat)}</div>
+      </div>
+    </div>`;
+}
+
+/* ── Unduh PDF ── */
+function unduhPdf() {
+  if (!state.data || !state.data.diagnosis) return;
+  renderKopLaporan();
+  renderKakiLaporan();
+  state.judulSebelumPdf = document.title;
+  document.title = `Laporan Diagnosa - ${state.data.session.patient.name}`;
+  state.timerSebelumPdf = state.timer;
+  if (state.timer) { clearInterval(state.timer); state.timer = null; }
+  window.print();
+}
+
+window.addEventListener('afterprint', () => {
+  if (state.judulSebelumPdf) { document.title = state.judulSebelumPdf; state.judulSebelumPdf = null; }
+  if (state.timerSebelumPdf) { state.timer = state.timerSebelumPdf; state.timerSebelumPdf = null; startPolling(); }
+});
+
+/* ── Boot ── */
+(async function boot() {
+  try {
+    const health = await api('/api/health');
+    state.required = health.session.attemptsRequired || 3;
+    const chip = el('pill-ai');
+    if (health.ai && health.ai.enabled) {
+      chip.textContent = `AI: ${health.ai.label}`;
+      chip.className = 'text-[12px] px-2.5 py-1 rounded-full border border-accent-line text-accent';
+    } else {
+      chip.textContent = 'AI: rule-based';
+      chip.className = 'text-[12px] px-2.5 py-1 rounded-full border border-line text-sub';
+    }
+  } catch (err) {
+    el('pill-ai').textContent = 'Server tidak terjangkau';
+  }
+})();
+</script>
+</body>
+</html>

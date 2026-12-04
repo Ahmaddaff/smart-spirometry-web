@@ -15,6 +15,8 @@ Dashboard web untuk sistem IoT spirometer (ESP8266) dengan **diagnosa otomatis b
 | **Dua driver database** | `memory` (langsung jalan, tanpa setup) dan `mysql` (Aiven/XAMPP) dengan migrasi otomatis. |
 | **Fallback tanpa API key** | Jika AI tidak tersedia, sistem tetap memberi diagnosa berbasis aturan persentase PEF. |
 | **Mode simulasi** | Tombol "Simulasi 3 Tiupan" untuk demo tanpa alat fisik. |
+| **Halaman uji `/demo`** | Website uji terpisah tanpa hardware: isi data pasien, kirim tiupan lewat `POST /api/data` sungguhan, lihat diagnosa AI, unduh PDF. |
+| **Laporan PDF ber-template** | Unduh hasil diagnosa memakai template "DIAGNOSA" (Cream Simple Modern Business Studio) — kop berisi judul, logo, kotak nama pasien, dan kaki berisi ketentuan + kontak. |
 | **Tema gelap / terang** | Toggle di header. Pilihan tersimpan di `localStorage` dan otomatis mengikuti setelan sistem bila belum pernah dipilih. |
 | **Aksesibilitas WCAG 2.1 AA** | Semua teks terverifikasi kontrasnya ≥ 4.5:1 pada kedua tema (154 elemen diperiksa otomatis). Font *Plus Jakarta Sans*, angka vital ekstra tebal + tabular. |
 
@@ -73,6 +75,7 @@ Hasil saat ini: **154 elemen teks, 0 gagal** di kedua tema.
 smart-spirometry-web/
 ├─ server.js                 # Express app + seluruh endpoint
 ├─ public/index.html         # Dashboard (single file, Tailwind + Chart.js)
+├─ public/demo.html          # Mode uji tanpa hardware (route /demo)
 ├─ public/logo-spirometry.png # Logo mark (latar transparan) + favicon
 ├─ src/
 │  ├─ config.js              # Pembacaan .env & preset provider AI
@@ -207,7 +210,22 @@ Tombol **Unduh PDF** selalu terlihat di header kartu Diagnosa AI, tetapi dalam k
 laporan khusus; pilih **Save as PDF** untuk mendapatkan berkas PDF. Semua accordion
 rincian otomatis terbuka saat dicetak.
 
-Kop laporan memakai identitas BreatheSync berikut:
+#### Template laporan "DIAGNOSA"
+
+Kop dan kaki laporan memakai template *Cream Simple Modern Business Studio*:
+
+| Bagian | Isi |
+|---|---|
+| Judul | `DIAGNOSA` besar, warna aksen `#6C9285` |
+| Subjudul | Smart Spirometry — platform pemantauan fungsi paru & peak flow berbasis IoT |
+| Kanan atas | Logo BreatheSync + kotak nama pasien (latar aksen, teks putih) |
+| Baris info | No. Sesi, Waktu Pemeriksaan, Perangkat, Jumlah Tiupan |
+| Isi | Hasil diagnosa AI lengkap (chip, inti hasil, seksi accordion) |
+| Kaki | *Terms and Conditions* di kiri, kontak di kanan |
+
+Palet warna: aksen `#6C9285`, latar krem `#FEFDF8`, teks `#24352F`, muted `#7C9189`.
+
+Identitas resmi BreatheSync yang dipakai di laporan:
 
 | Field | Nilai |
 |---|---|
@@ -217,14 +235,44 @@ Kop laporan memakai identitas BreatheSync berikut:
 | Email | breathesync@gmail.com |
 | Website | profilesmartspirometry.vercel.app |
 | Afiliasi | Universitas Amikom Purwokerto |
-| Logo | `breathesync-logo.png` + `logo-spirometry.png` |
+| Logo | `breathesync-logo-wide.png` |
 
 Nilai tersebut tersimpan di objek `IDENTITAS_LAPORAN` dalam `public/index.html`.
 Footer website menampilkan logo BreatheSync, nama produk, afiliasi, dan disclaimer medis.
 
-### Uji tanpa alat fisik
+#### Catatan teknis
 
-- **Lewat UI**: tombol *Simulasi 3 Tiupan (tanpa alat)*.
+- `@page` disetel ke **A4** dengan margin 14 mm; kop tampil di halaman pertama, kaki
+  laporan di halaman terakhir.
+- Palet tema dipaksa ke versi ramah printer (`#6C9285` / krem) saat `@media print`,
+  sehingga hasil cetak tidak gelap walau dashboard sedang dalam mode gelap.
+- Kop dan kaki laporan disembunyikan di layar (`display: none`) dan hanya muncul saat
+  mencetak — dashboard utama tetap bersih.
+
+### Mode uji tanpa hardware (`/demo`)
+
+Halaman **`/demo`** (route terpisah, `public/demo.html`) adalah website uji khusus
+tanpa alat fisik. Alurnya:
+
+1. **Langkah 1 — Data Pasien**: isi nama, usia, jenis kelamin, tinggi, berat →
+   tombol *Buat Sesi Pengujian* memanggil `POST /api/sessions`.
+2. **Langkah 2 — Simulasi Tiupan**: masukkan nilai PEF (L/min) atau pakai skenario
+   cepat, lalu tombol *Kirim 1 Tiupan* / *Kirim 3 Tiupan*. Data dikirim ke
+   **`POST /api/data`** dengan payload yang sama persis seperti firmware ESP8266
+   (`device_id`, `session_id`, `pressure`, `status`), sehingga alur ingest,
+   deteksi tiupan, dan diagnosa AI ikut teruji sungguhan.
+3. **Langkah 3 — Hasil & Unduh PDF**: menunggu diagnosa AI selesai, lalu tombol
+   *Unduh PDF* menghasilkan laporan dengan template DIAGNOSA di atas.
+
+Semua skenario uji tetap memakai backend, database, dan AI yang sama dengan
+dashboard utama — tidak ada data yang dipalsukan di sisi browser.
+
+> Route `/demo` memakai sesi dengan `deviceId` `SIM-DEMO` sehingga tidak bentrok
+> dengan alat fisik yang sedang terkoneksi (`SPIRO-01`).
+
+### Uji tanpa alat fisik (lainnya)
+
+- **Lewat UI dashboard**: tombol *Simulasi 3 Tiupan (tanpa alat)*.
 - **Lewat CLI**:
   ```bash
   node scripts/simulate-device.js --blows 3 --interval 7

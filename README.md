@@ -476,9 +476,11 @@ singkat saat diarahkan (tooltip), dan "Reset Data" dibedakan jelas dari
 "Akhiri Sesi". Bila layanan AI gagal, ringkasan memakai kalimat ramah pengguna;
 detail teknis provider tetap tersimpan di seksi *Catatan Teknis & Batasan*.
 
-Tombol **Cetak Laporan** memanggil `window.print()`. Sebelum mencetak, semua
-seksi dibuka otomatis dan palet dipaksa ke warna ramah printer; setelah selesai,
-status lipat dikembalikan seperti semula.
+Tombol **Simpan hasil untuk dokter** memanggil `window.print()` dan membuka dialog
+cetak. Dari dialog itu pengguna bisa memilih printer fisik atau **Save as PDF** —
+jadi tidak ada tombol "Cetak Laporan" terpisah yang fungsinya sama. Sebelum dialog
+dibuka, semua seksi dibuka otomatis dan palet dipaksa ke warna ramah printer;
+setelah selesai, status lipat dikembalikan seperti semula.
 
 | `referral` | `{needed, reason}` |
 | `limitations` | Apa yang tidak dapat disimpulkan dari PEF saja |

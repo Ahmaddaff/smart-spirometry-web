@@ -1335,7 +1335,7 @@
   </div>
 
   <!-- ══════════════ KARTU DIAGNOSA AI ══════════════ -->
-  <!-- Ringkasan cetak: hanya dipakai saat Unduh PDF / Cetak Laporan -->
+  <!-- Ringkasan cetak: hanya dipakai saat menyimpan hasil melalui dialog cetak -->
   <section id="ringkas-cetak" class="ringkas-cetak" aria-hidden="true"></section>
 
   <section id="diagnosa" class="bg-card border border-line rounded-2xl shadow-[var(--c-shadow)] p-5">
@@ -1373,9 +1373,6 @@
                 title="Hasil diagnosa belum tersedia"
                 class="no-print px-3 py-1.5 text-[12px] font-bold rounded-lg bg-elev2 text-sub border border-line opacity-50 cursor-not-allowed transition">
           Simpan hasil untuk dokter
-        </button>
-        <button id="btn-cetak" onclick="window.print()" class="hidden no-print px-3 py-1.5 text-[12px] font-semibold rounded-lg bg-accent-soft hover:brightness-110 text-accent border border-accent-line transition">
-          Cetak Laporan
         </button>
       </div>
     </div>
@@ -2299,7 +2296,6 @@ function renderDiagnosis(data) {
 
   // Screen reader diberi tahu saat AI masih bekerja / selesai
   box.setAttribute('aria-busy', s.diagnosisStatus === 'pending' ? 'true' : 'false');
-  el('btn-cetak').classList.add('hidden');
   setTombolPdf(false);
 
   if (s.diagnosisStatus === 'pending') {
@@ -2347,7 +2343,6 @@ function renderDiagnosis(data) {
   if (state.openSections) state.openSections.forEach((k) => bukaSebelumnya.add(k));
   else bukaSebelumnya.add('penjelasan'); // pertama kali: seksi penjelasan terbuka
 
-  el('btn-cetak').classList.remove('hidden');
   setTombolPdf(true);
   renderKopLaporan(data);
   renderKakiLaporan(data);
@@ -2690,7 +2685,6 @@ async function akhiriSesi() {
       if (node) node.innerHTML = '';
     });
     setTombolPdf(false);
-    el('btn-cetak').classList.add('hidden');
     el('btn-ulang-diagnosa').classList.add('hidden');
 
     bukaModal();

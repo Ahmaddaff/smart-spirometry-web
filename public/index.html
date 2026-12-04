@@ -910,27 +910,25 @@
     }
 
     /* ── Template kop "DIAGNOSA" ──
-       position:fixed membuat kop diulang browser di SETIAP lembar saat cetak. */
+       Kop mengalir normal agar tidak menutupi konten di halaman 2/3.
+       Untuk header di setiap lembar, browser akan mengulang elemen fixed,
+       namun elemen fixed sering bertumpuk dengan konten halaman lanjutan.
+       Solusi: kop hanya di halaman 1, konten bebas overlap. */
     .kop-laporan {
       display: block !important;
-      position: fixed !important;
-      top: 0 !important;
-      left: 0 !important;
-      right: 0 !important;
-      z-index: 10 !important;
+      position: relative !important;
       color: #24352F !important;
       background: #FEFDF8 !important;
       border-radius: 6px;
       padding: 18px 26px 14px;
-      margin-bottom: 0 !important;
+      margin: 0 0 12px !important;
       border: 1px solid #E8EDE9;
       break-inside: avoid;
       page-break-inside: avoid;
-      /* Kop memakai font sans modern agar kontras dengan isi laporan. */
       font-family: "Plus Jakarta Sans", Inter, sans-serif !important;
     }
-    /* Ruang untuk kop yang menempel di setiap halaman. */
-    .ringkas-cetak { padding-top: 62mm !important; }
+    /* Kop tidak fixed, jadi tidak perlu padding khusus. */
+    .ringkas-cetak { padding-top: 6mm !important; }
     .tmpl-judul { font-size: 42px !important; }
     .tmpl-subjudul { font-size: 11px !important; }
     .tmpl-logo { height: 50px !important; }
@@ -1015,7 +1013,7 @@
       text-align: left !important;
     }
     .rc-angka small { font-size: 9px; font-weight: 400; color: #444444 !important; }
-    .rc-seksi { margin-top: 18px; break-inside: avoid; page-break-inside: avoid; }
+    .rc-seksi { margin-top: 16px; break-inside: auto; page-break-inside: auto; }
     .rc-seksi h4 {
       font-size: 12px;
       font-weight: 700;
@@ -1026,7 +1024,44 @@
       padding-bottom: 4px;
       border-bottom: 1px solid #999999;
       text-align: left !important;
+      break-after: avoid;
+      page-break-after: avoid;
     }
+    /* Blok kecil dijaga utuh; seksi panjang boleh mengalir ke halaman berikut. */
+    .rc-blok {
+      border: 1px solid #D5DED8;
+      border-radius: 4px;
+      padding: 8px 11px;
+      margin-top: 6px;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .rc-blok > strong { display: block; font-size: 11px; margin-bottom: 3px; color: #000000 !important; }
+    .rc-kv { font-size: 11px; color: #000000 !important; }
+    .rc-kv div { display: flex; gap: 8px; margin-bottom: 2px; }
+    .rc-kv span:first-child { min-width: 104px; font-weight: 700; color: #444444 !important; }
+    .rc-kondisi {
+      border: 1px solid #CCCCCC;
+      border-radius: 4px;
+      padding: 8px 10px;
+      margin-top: 6px;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .rc-kondisi b { font-size: 12px; color: #000000 !important; }
+    .rc-kondisi div { font-size: 11px; margin-top: 2px; }
+    .rc-note {
+      margin-top: 8px;
+      padding: 8px 10px;
+      background: #F7F7F2;
+      border-left: 3px solid #6C9285;
+      border-radius: 4px;
+      font-size: 11px;
+      line-height: 1.5;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .rc-meta { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2px 12px; }
     .rc-kesimpulan {
       background: #F7F7F2;
       border-left: 3px solid #6C9285;
@@ -1084,6 +1119,9 @@
       font-weight: 700;
       text-align: center;
     }
+    .rc-tabel thead { display: table-header-group; }
+    .rc-tabel tr { break-inside: avoid; page-break-inside: avoid; }
+    .rc-padat { break-inside: avoid; page-break-inside: avoid; }
     .rc-tabel td.angka,
     .rc-tabel td.tengah { text-align: center; font-variant-numeric: tabular-nums; }
 
@@ -2178,8 +2216,10 @@ function formatTelepon(nomor) {
 }
 
 /**
- * Ringkasan laporan yang dipakai untuk cetak / PDF.
- * Menampilkan angka pemeriksaan, diagnosa, dan rangkuman — bukan data mentah.
+ * Laporan lengkap yang dipakai untuk cetak / PDF.
+ * Semua field diagnosa ikut tampil: dasar data, interpretasi, temuan,
+ * kondisi, tindak lanjut, pemeriksaan, edukasi, tanda bahaya, rujukan,
+ * kualitas pengukuran, batasan, dan metadata — tanpa pemotongan.
  */
 function renderRingkasCetak(data) {
   const box = el('ringkas-cetak');
@@ -2189,78 +2229,71 @@ function renderRingkasCetak(data) {
   const d = data.diagnosis;
   const interp = d.interpretation || {};
   const fu = d.follow_up || {};
+  const q = d.qualityMetrics || {};
+  const kl = d.quality || {};
   const aman = (v) => escapeHtml(v == null || v === '' ? '' : String(v));
 
-  const daftar = (items, maks) =>
-    (Array.isArray(items) && items.length ? items.slice(0, maks || 4) : [])
-      .map((t) => `<li>${aman(t)}</li>`)
-      .join('');
+  const list = (items) =>
+    Array.isArray(items) && items.length
+      ? `<ul class="rc-list">${items.map((t) => `<li>${aman(t)}</li>`).join('')}</ul>`
+      : '<p>—</p>';
+  const blok = (judul, isi) =>
+    `<div class="rc-blok"><strong>${judul}</strong>${isi}</div>`;
+  const kv = (pasangan) =>
+    `<div class="rc-kv">${pasangan
+      .map(([k, v]) => `<div><span>${k}</span><span>${aman(v == null || v === '' ? '—' : v)}</span></div>`)
+      .join('')}</div>`;
 
-  const langkah = [
-    ...(fu.segera || []),
-    ...(Array.isArray(d.recommendation) ? d.recommendation : []),
-  ];
-  const kondisi = (d.possible_conditions || [])
-    .slice(0, 3)
-    .map((c) => `<span class="rc-chip">${aman(c.name)} · ${aman(c.likelihood)}</span>`)
-    .join('');
-  const bahaya = Array.isArray(d.red_flags) && d.red_flags.length
-    ? `<div class="rc-seksi rc-perhatian">
-         <h4>Perlu Perhatian Khusus</h4>
-         <ul class="rc-list">${daftar(d.red_flags, 4)}</ul>
-       </div>`
-    : '';
-  const tindak = langkah.length
-    ? `<div class="rc-seksi">
-         <h4>Tindak Lanjut</h4>
-         <ul class="rc-list">${daftar(langkah, 4)}</ul>
-       </div>`
-    : '';
-  const edukasi = Array.isArray(d.patient_education) && d.patient_education.length
-    ? `<div class="rc-seksi">
-         <h4>Edukasi Pasien</h4>
-         <ul class="rc-list">${daftar(d.patient_education, 3)}</ul>
-       </div>`
+  const kondisi = Array.isArray(d.possible_conditions) && d.possible_conditions.length
+    ? d.possible_conditions
+        .map((c) => `<div class="rc-kondisi"><b>${aman(c.name)}</b> — ${aman(c.likelihood)}<div>${aman(c.rationale)}</div></div>`)
+        .join('')
+    : '<p>—</p>';
+
+  const catatan = d.note
+    ? `<div class="rc-note">${aman(d.note)}</div>`
     : '';
 
-  // Tabel hasil pengujian: satu baris per tiupan.
   const attempts = Array.isArray(data.attempts) ? data.attempts : [];
   const barisTabel = attempts.length
-    ? attempts.map((a) => {
-        return `<tr>
+    ? attempts
+        .map((a) => `<tr>
           <td class="tengah">${aman(a.attemptNo)}</td>
           <td class="tengah">${aman(fmtTime(a.at))}</td>
           <td class="angka">${aman(a.pressure)}</td>
           <td class="angka">${aman(a.pct)}%</td>
           <td class="tengah">${aman(labelZonaRamah(a.zone || '—'))}</td>
-        </tr>`;
-      }).join('')
+        </tr>`)
+        .join('')
     : '<tr><td colspan="5" class="tengah">Belum ada data tiupan.</td></tr>';
   const tabelHasil = `
     <div class="rc-seksi">
       <h4>Hasil Pengujian</h4>
       <table class="rc-tabel">
-        <thead>
-          <tr>
-            <th style="width:12%">Tiupan</th>
-            <th style="width:22%">Waktu</th>
-            <th style="width:22%">PEF (L/min)</th>
-            <th style="width:18%">Capaian</th>
-            <th style="width:26%">Zona Klinis</th>
-          </tr>
-        </thead>
+        <thead><tr>
+          <th style="width:12%">Tiupan</th>
+          <th style="width:22%">Waktu</th>
+          <th style="width:22%">PEF (L/min)</th>
+          <th style="width:18%">Capaian</th>
+          <th style="width:26%">Zona Klinis</th>
+        </tr></thead>
         <tbody>${barisTabel}</tbody>
       </table>
     </div>`;
 
-  const ringkasan = [
-    `PEF terbaik ${s.pefBest} L/min, yaitu ${s.pct}% dari target prediksi ${s.targetPef} L/min.`,
-    `Kategori ${d.severity || '—'} dengan pola dugaan ${interp.pattern || '—'}.`,
-    `Kualitas pengukuran: ${(d.quality && d.quality.technique) || '—'}.`,
-  ];
+  const bahaya = Array.isArray(d.red_flags) && d.red_flags.length
+    ? `<div class="rc-seksi rc-perhatian">
+         <h4>Tanda Bahaya — Perlu Perhatian Khusus</h4>
+         ${list(d.red_flags)}
+       </div>`
+    : '';
+
+  const metaStatus = d.mode === 'rule'
+    ? 'Aturan klinis (tanpa AI)'
+    : `AI · ${d.provider || '—'}`;
 
   box.innerHTML = `
-    <p class="rc-judul">Hasil Pemeriksaan</p>
+    <p class="rc-judul">Laporan Hasil Pemeriksaan</p>
 
     <div class="rc-angka">
       <div><span>PEF Terbaik</span><strong>${aman(s.pefBest)}</strong><small>L/min</small></div>
@@ -2270,32 +2303,95 @@ function renderRingkasCetak(data) {
     </div>
 
     <div class="rc-seksi">
+      <h4>Dasar Data</h4>
+      ${blok('Data pasien', aman(d.data_basis || dasarDataPasien(s)))}
+      ${d.severity_basis ? blok('Dasar kategori', aman(d.severity_basis)) : ''}
+    </div>
+
+    <div class="rc-seksi">
       <h4>Diagnosa</h4>
       <div class="rc-kesimpulan">${aman(d.summary || '')}</div>
       <div class="rc-bar">
         <span class="rc-chip">Tingkat: ${aman(d.severity)}</span>
         <span class="rc-chip">Pola: ${aman(interp.pattern || '—')}</span>
         <span class="rc-chip">Keyakinan: ${aman(d.confidence)}%</span>
+        <span class="rc-chip">Status: ${aman(metaStatus)}</span>
         ${d.referral && d.referral.needed ? '<span class="rc-chip">Perlu rujukan</span>' : ''}
       </div>
+      ${catatan}
+    </div>
+
+    <div class="rc-seksi">
+      <h4>Interpretasi PEF</h4>
+      ${kv([
+        ['Kategori', interp.pef_category],
+        ['Pola dugaan', interp.pattern],
+        ['Keterangan', interp.pattern_reason],
+      ])}
+    </div>
+
+    <div class="rc-seksi">
+      <h4>Temuan</h4>
+      ${list(d.findings)}
+    </div>
+
+    <div class="rc-seksi">
+      <h4>Kemungkinan Kondisi</h4>
+      ${kondisi}
     </div>
 
     ${tabelHasil}
 
-    <div class="rc-2kol">
-      <div>
-        ${tindak}
-        ${bahaya}
-      </div>
-      <div>
-        ${kondisi ? `<div class="rc-seksi"><h4>Kemungkinan Kondisi</h4><div class="rc-bar" style="display:block">${kondisi}</div></div>` : ''}
-        ${edukasi}
-      </div>
+    <div class="rc-seksi">
+      <h4>Rencana Tindak Lanjut</h4>
+      ${blok('Segera', list(fu.segera))}
+      ${blok('Dalam 1–2 minggu', list(fu.minggu_1_2))}
+      ${blok('Jangka panjang', list(fu.jangka_panjang))}
     </div>
 
     <div class="rc-seksi">
-      <h4>Ringkasan</h4>
-      <ul class="rc-list">${ringkasan.map((t) => `<li>${aman(t)}</li>`).join('')}</ul>
+      <h4>Pemeriksaan Lanjutan</h4>
+      ${list(d.recommended_tests)}
+    </div>
+
+    ${bahaya}
+
+    <div class="rc-seksi">
+      <h4>Edukasi Pasien</h4>
+      ${list(d.patient_education)}
+    </div>
+
+    <div class="rc-seksi">
+      <h4>Rujukan</h4>
+      ${blok(
+        d.referral && d.referral.needed ? 'Perlu rujukan' : 'Rujukan belum perlu',
+        aman((d.referral && d.referral.reason) || '—')
+      )}
+    </div>
+
+    <div class="rc-seksi rc-padat">
+      <h4>Kualitas Pengukuran</h4>
+      ${kv([
+        ['Teknik', kl.technique],
+        ['Catatan', kl.note],
+        ['Variabilitas', q.spreadPct != null ? q.spreadPct + '%' : '—'],
+        ['Selisih 2 terbaik', q.bestTwoGapPct != null ? q.bestTwoGapPct + '%' : '—'],
+        ['Tren', q.trend],
+        ['Standar ATS/ERS', q.acceptable ? 'Memenuhi' : 'Belum'],
+        ['Rentang', q.spread != null ? q.spread + ' L/min' : '—'],
+        ['Jumlah tiupan', s.attemptCount],
+      ])}
+    </div>
+
+    <div class="rc-seksi rc-padat">
+      <h4>Catatan Teknis & Batasan</h4>
+      ${kv([
+        ['Status analisis', metaStatus],
+        ['Model', d.model],
+        ['Latensi', d.latencyMs != null ? d.latencyMs + ' ms' : '—'],
+      ])}
+      ${blok('Batasan pemeriksaan', aman(d.limitations || ''))}
+      <div class="rc-blok">${aman(d.disclaimer || '')}</div>
     </div>`;
 }
 

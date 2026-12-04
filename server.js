@@ -493,6 +493,12 @@ app.post('/api/ai/test', async (req, res) => {
   });
 });
 
+// Halaman uji lama sudah dihapus. Kembalikan 404 supaya URL /demo tidak
+// jatuh ke SPA fallback dan menampilkan dashboard seolah-olah masih ada.
+app.get('/demo', (req, res) => {
+  res.status(404).type('text/plain').send('Halaman tidak ditemukan.');
+});
+
 // SPA fallback (sintaks wildcard Express 4)
 app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));

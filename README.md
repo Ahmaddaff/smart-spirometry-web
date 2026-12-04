@@ -248,7 +248,7 @@ Footer website menampilkan logo BreatheSync, nama produk, afiliasi, dan disclaim
 
 ### Uji tanpa alat fisik
 
-Dashboard utama **tidak** menyediakan halaman `/demo` lagi. Pengujian tanpa
+Dashboard utama **tidak** menyediakan halaman `/demo` lagi (URL tersebut kini mengembalikan 404). Pengujian tanpa
 hardware dilakukan di situs terpisah:
 
 **https://breathesync-uji-tiup.vercel.app/**

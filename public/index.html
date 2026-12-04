@@ -184,11 +184,20 @@
   .info-bubble::after {
     content: ''; position: absolute; top: 100%; left: 12px;
     border: 6px solid transparent; border-top-color: var(--c-card);
+    /* Geseran horizontal bubble ikut menggeser ujung panah agar tetap
+       menunjuk pemicunya. */
+    margin-left: var(--geser-panah, 0px);
   }
   .info-bubble strong { display: block; color: var(--c-ink); margin-bottom: 2px; }
   .info-bubble.lebar { width: min(320px, 82vw); }
   .info-bubble ol { margin: 4px 0 0; padding-left: 16px; }
   .info-bubble li { margin-bottom: 3px; }
+  /* Bubble yang dibalik ke bawah pemicu: ujung panah menghadap ke atas. */
+  .info-bubble.dibawah::after {
+    top: auto; bottom: 100%;
+    border-top-color: transparent;
+    border-bottom-color: var(--c-card);
+  }
   /* Bubble di sisi kanan kartu dibuka ke kiri agar tidak keluar layar. */
   .info-wrap.kanan .info-bubble { left: auto; right: -6px; }
   .info-wrap.kanan .info-bubble::after { left: auto; right: 12px; }
@@ -211,7 +220,11 @@
     background: var(--c-accent); color: var(--c-accent-ink);
     border-color: var(--c-accent);
   }
-  .info-teks .info-bubble { left: 50%; transform: translateX(-50%) translateY(4px); }
+  /* Pemicu berlabel: bubble dipusatkan relatif terhadap tombolnya.
+     Dipakai transform supaya mudah, tapi karena posisikanBubble() menggeser
+     bubble dengan marginLeft, nilai left ditulis ulang sebagai 0 supaya
+     pergeseran tetap terukur benar. */
+  .info-teks .info-bubble { left: 0; transform: translateX(-50%) translateY(4px); }
   .info-teks .info-bubble::after { left: 50%; transform: translateX(-50%); }
   .info-teks:hover .info-bubble,
   .info-teks:focus-within .info-bubble,
@@ -836,24 +849,18 @@
   }
   .footer-kontak-teks a { color: var(--c-sub); }
   .footer-kontak-teks a:hover { color: var(--c-accent); }
-  /* Tautan uji tanpa alat sengaja dibuat menonjol seperti tombol. */
+  /* Tautan uji tanpa alat dibuat menyatu dengan baris kontak di atasnya:
+     tanpa kotak, tanpa latar, hanya teks biasa yang menyatu. */
   .footer-uji {
-    display: inline-flex; align-items: center; gap: 7px;
-    margin-top: 8px; padding: 8px 12px;
-    border: 1px solid var(--c-accent-line);
-    border-radius: 9999px;
-    background: var(--c-accent-soft);
-    color: var(--c-accent) !important;
-    font-size: 11px; font-weight: 700; line-height: 1.3;
+    display: inline;
+    color: var(--c-sub) !important;
+    font-size: 11px; font-weight: 400; line-height: 1.8;
     text-decoration: none;
-    transition: background .18s ease, color .18s ease, transform .18s ease, border-color .18s ease;
+    transition: color .18s ease;
   }
-  .footer-uji:hover {
-    background: var(--c-accent); color: var(--c-accent-ink) !important;
-    border-color: var(--c-accent); transform: translateY(-2px);
-  }
-  .footer-uji:focus-visible { outline: 3px solid var(--c-accent-line); outline-offset: 2px; }
-  .footer-uji .footer-uji-panah { font-size: 13px; line-height: 1; }
+  .footer-uji:hover { color: var(--c-accent) !important; }
+  .footer-uji:focus-visible { outline: 2px solid var(--c-accent-line); outline-offset: 2px; }
+  .footer-uji .footer-uji-panah { font-size: 11px; line-height: 1; }
   .footer-bottom {
     position: relative;
     z-index: 1;
@@ -1160,12 +1167,6 @@
 
       <div class="bg-elev border border-line rounded-xl px-3 py-2.5">
         <p class="text-[12px] text-sub">PEF prediksi dihitung otomatis setelah data disimpan.</p>
-        <div class="flex items-center justify-between gap-2 mt-1.5 pt-1.5 border-t border-line">
-          <span id="modal-ai-status" class="text-[12px] text-sub">Cek koneksi AI (opsional)</span>
-          <button type="button" id="btn-tes-ai-modal" onclick="tesAI('modal')" class="text-[12px] font-bold text-violet-300 hover:text-violet-200 transition">
-            Tes AI →
-          </button>
-        </div>
       </div>
 
       <p id="modal-error" class="text-[12px] text-rose-400 hidden"></p>
@@ -1381,7 +1382,7 @@
               <button type="button" class="info-trigger" aria-label="Penjelasan diagnosa otomatis" aria-expanded="false" aria-describedby="tips-diagnosa" onclick="toggleInfo(this)">i</button>
               <span class="info-bubble lebar" id="tips-diagnosa" role="tooltip">
                 <strong>Untuk pasien</strong>
-                Hasil dihitung otomatis begitu tiupan minimum terpenuhi. Anda tidak perlu menekan apa pun. Tombol <b>Tes Koneksi AI</b> dan <b>Analisa Ulang</b> hanya untuk teknisi.
+                Hasil dihitung otomatis begitu tiupan minimum terpenuhi. Anda tidak perlu menekan apa pun. Tombol <b>Analisa Ulang</b> hanya untuk teknisi.
               </span>
             </span>
           </h3>
@@ -1389,10 +1390,6 @@
         </div>
       </div>
       <div class="flex items-center gap-2">
-        <span id="tes-ai-hasil" class="text-[12px] font-semibold"></span>
-        <button id="btn-tes-ai" onclick="tesAI()" class="px-3 py-1.5 text-[12px] font-semibold rounded-lg bg-violet-500/10 hover:bg-violet-500/20 text-violet-300 border border-violet-500/30 transition">
-          Tes Koneksi AI
-        </button>
         <button id="btn-ulang-diagnosa" onclick="ulangDiagnosa()" class="hidden px-3 py-1.5 text-[12px] font-semibold rounded-lg bg-elev2 hover:bg-elev text-ink2 border border-line transition">
           Analisa Ulang
         </button>
@@ -1439,14 +1436,15 @@
           <a class="footer-sosial-link" href="https://breathesync-uji-tiup.vercel.app/" target="_blank" rel="noopener noreferrer" aria-label="Website uji tiupan tanpa alat" title="Uji dashboard tanpa alat fisik">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 0 20 15.3 15.3 0 0 1 0-20z"/></svg>
           </a>
+          <a class="footer-sosial-link" href="https://profilesmartspirometry.vercel.app/" target="_blank" rel="noopener noreferrer" aria-label="Tentang kami" title="Tentang kami - Smart Spirometry">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+          </a>
         </div>
         <p class="footer-kontak-teks">
           <a href="tel:+62895421169504">+62895421169504</a> ·
-          <a href="mailto:breathesync@gmail.com">breathesync@gmail.com</a><br>
           <a class="footer-uji" href="https://breathesync-uji-tiup.vercel.app/" target="_blank" rel="noopener noreferrer"
              title="Buka halaman pengujian tanpa alat fisik">
-            <span aria-hidden="true">Uji tanpa alat</span>
-            <span>breathesync-uji-tiup.vercel.app</span>
+            <span>Uji tanpa alat</span>
             <span class="footer-uji-panah" aria-hidden="true">↗</span>
           </a>
         </p>
@@ -2345,9 +2343,9 @@ function renderDiagnosis(data) {
   if (s.diagnosisStatus === 'error') {
     box.innerHTML = `
       <div class="bg-rose-500/10 border border-rose-500/30 rounded-xl p-3">
-        <p class="text-xs font-semibold text-rose-300">Diagnosa gagal dijalankan.</p>
-        <p class="text-[12px] text-sub mt-1">${escapeHtml(s.diagnosisError || 'Kesalahan tidak diketahui')}</p>
-        <p class="text-[12px] text-sub2 mt-1">Periksa koneksi AI lalu gunakan tombol “Analisa Ulang”.</p>
+        <p class="text-xs font-semibold text-rose-300">Diagnosa belum selesai.</p>
+        <p class="text-[12px] text-sub mt-1">Layanan analisa sedang sibuk atau tidak dapat dihubungi. Hasil tiupan Anda tetap tersimpan.</p>
+        <p class="text-[12px] text-sub2 mt-1">Tunggu sebentar lalu gunakan tombol “Analisa Ulang”.</p>
       </div>`;
     return;
   }
@@ -2369,6 +2367,14 @@ function renderDiagnosis(data) {
   );
   if (state.openSections) state.openSections.forEach((k) => bukaSebelumnya.add(k));
   else bukaSebelumnya.add('penjelasan'); // pertama kali: seksi penjelasan terbuka
+
+  // Bubble informasi yang sedang dibuka harus tetap terbuka setelah
+  // polling mengganti isi. Tanpa ini, bubble ikut hilang sendiri
+  // setiap 1,5 detik dan tidak pernah sempat dibaca.
+  const bubbleTerbuka = document.querySelector('.info-wrap.terbuka');
+  const bubbleTerbukaId = bubbleTerbuka
+    ? (bubbleTerbuka.querySelector('.info-bubble') || {}).id
+    : null;
 
   setTombolPdf(true);
   renderKopLaporan(data);
@@ -2634,15 +2640,116 @@ function renderDiagnosis(data) {
       else state.openSections.delete(d.dataset.sec);
     });
   });
+
+  // Kembalikan bubble yang sebelumnya sedang terbuka, lalu hitung ulang
+  // posisinya supaya tidak keluar layar.
+  if (bubbleTerbukaId) {
+    const bubbleBaru = document.getElementById(bubbleTerbukaId);
+    const wrapBaru = bubbleBaru ? bubbleBaru.closest('.info-wrap') : null;
+    if (wrapBaru) {
+      wrapBaru.classList.add('terbuka');
+      const triggerBaru = wrapBaru.querySelector('.info-trigger');
+      if (triggerBaru) triggerBaru.setAttribute('aria-expanded', 'true');
+      requestAnimationFrame(() => requestAnimationFrame(() => posisikanBubble(wrapBaru)));
+    }
+  }
 }
 
 /* ── Bubble informasi Target Prediksi / Capaian ──────────── */
 function tutupSemuaInfo() {
   document.querySelectorAll('.info-wrap.terbuka').forEach((wrap) => {
     wrap.classList.remove('terbuka');
+    wrap.removeAttribute('data-pos');
     const trigger = wrap.querySelector('.info-trigger');
     if (trigger) trigger.setAttribute('aria-expanded', 'false');
   });
+}
+
+/**
+ * Posisikan bubble informasi agar selalu berada di dalam viewport.
+ *
+ * Masalah yang diselesaikan:
+ *  - Pemicu di tepi kanan (mis. ikon "i" pada baris Langkah pertama)
+ *    mendorong bubble keluar layar ke kanan.
+ *  - Bubble yang muncul di bawah layar karena tidak ada ruang di atas.
+ *
+ * Strategi: bubble diukur setelah dibuka, lalu dikoreksi dengan
+ * translateX agar seluruhnya muat di dalam layar; bila tidak ada ruang
+ * di atas, bubble dibalik ke bawah pemicunya.
+ */
+function posisikanBubble(wrap) {
+  const bubble = wrap.querySelector('.info-bubble');
+  if (!bubble) return;
+
+  const pakaiTransform = wrap.classList.contains('info-teks');
+
+  // Kembalikan ke posisi netral dulu supaya pengukuran akurat.
+  bubble.style.left = '';
+  bubble.style.right = '';
+  bubble.style.top = '';
+  bubble.style.bottom = '';
+  bubble.style.marginLeft = '';
+  bubble.style.maxHeight = '';
+  bubble.style.overflowY = '';
+  bubble.classList.remove('dibawah');
+  bubble.style.setProperty('--geser-panah', '0px');
+
+  const margin = 8; // jarak aman dari tepi viewport
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+
+  const trig = wrap.getBoundingClientRect();
+
+  // ── Vertikal: bubble di atas pemicu, atau dibalik ke bawah ──
+  const ruangAtas = trig.top;
+  const ruangBawah = vh - trig.bottom;
+
+  // Bubble yang belum sempat tampil (opacity/visibility bertransisi)
+  // tetap punya ukuran layout yang bisa diukur, tapi pastikan dulu
+  // agar pengukuran tidak menghasilkan 0.
+  bubble.style.visibility = 'hidden';
+  bubble.style.opacity = '0';
+
+  let tinggi = bubble.getBoundingClientRect().height;
+  if (!tinggi) tinggi = 120; // nilai cadangan bila belum bisa diukur
+
+  if (ruangAtas < tinggi + margin && ruangBawah > ruangAtas) {
+    bubble.classList.add('dibawah');
+    bubble.style.top = 'calc(100% + 9px)';
+    bubble.style.bottom = 'auto';
+  } else {
+    bubble.style.bottom = 'calc(100% + 9px)';
+    bubble.style.top = 'auto';
+  }
+
+  // Kembalikan tampilan normal sebelum mengukur posisi horizontal.
+  bubble.style.removeProperty('visibility');
+  bubble.style.removeProperty('opacity');
+
+  // ── Horizontal: geser agar tidak keluar kiri/kanan ──
+  const bubbleRect = bubble.getBoundingClientRect();
+  let geser = 0;
+  if (bubbleRect.left < margin) geser = bubbleRect.left - margin;              // < 0, geser ke kanan
+  else if (bubbleRect.right > vw - margin) geser = bubbleRect.right - (vw - margin); // > 0, geser ke kiri
+
+  if (Math.abs(geser) > 1) {
+    // Geser bubble ke dalam viewport.
+    // - Bubble biasa diposisikan dengan `left`, jadi untuk menggeser ke
+    //   kiri dibutuhkan marginLeft negatif.
+    // - Bubble berlabel (.info-teks) memakai transform translateX(-50%),
+    //   sehingga pergeseran dikoreksi dengan setengah lebar bubble.
+    const koreksi = pakaiTransform ? geser + bubbleRect.width / 2 : -geser;
+    bubble.style.marginLeft = koreksi + 'px';
+    bubble.style.setProperty('--geser-panah', koreksi + 'px');
+  }
+
+  // Batasi tinggi agar bubble panjang tidak keluar bawah viewport.
+  const ruangTersedia = bubble.classList.contains('dibawah') ? ruangBawah : ruangAtas;
+  const maxH = Math.max(120, ruangTersedia - margin * 2);
+  if (tinggi > maxH) {
+    bubble.style.maxHeight = maxH + 'px';
+    bubble.style.overflowY = 'auto';
+  }
 }
 
 /** Klik/tap ikon "i": bubbling hover tetap bekerja lewat CSS. */
@@ -2653,14 +2760,28 @@ function toggleInfo(trigger) {
   if (akanBuka) {
     wrap.classList.add('terbuka');
     trigger.setAttribute('aria-expanded', 'true');
+    // Posisi diperbaiki setelah browser selesai menghitung ukuran bubble.
+    // Dua frame dipakai supaya bubble benar-benar sudah ter-render saat
+    // diukur, bukan baru sekadar ditandai "terbuka".
+    requestAnimationFrame(() => requestAnimationFrame(() => posisikanBubble(wrap)));
   }
 }
 
 document.addEventListener('click', (event) => {
+  // Klik pada pemicu sudah ditangani toggleInfo; jangan tutup bubble
+  // yang baru saja dibuka oleh klik tersebut.
+  const pemicu = event.target.closest('.info-trigger, .info-teks-trigger');
+  if (pemicu) return;
   if (!event.target.closest('.info-wrap')) tutupSemuaInfo();
 });
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') tutupSemuaInfo();
+});
+/* Posisi bubble relatif terhadap layar, jadi harus dihitung ulang saat
+   halaman digulir atau ukurannya berubah. */
+window.addEventListener('resize', () => {
+  const wrap = document.querySelector('.info-wrap.terbuka');
+  if (wrap) posisikanBubble(wrap);
 });
 
 /* ───────────────── Aksi ───────────────── */
@@ -2716,32 +2837,6 @@ async function akhiriSesi() {
 
     bukaModal();
   } catch (err) { alert('Gagal mengakhiri sesi: ' + err.message); }
-}
-
-async function tesAI(scope) {
-  const inModal = scope === 'modal';
-  const btn = el(inModal ? 'btn-tes-ai-modal' : 'btn-tes-ai');
-  const out = el(inModal ? 'modal-ai-status' : 'tes-ai-hasil');
-  const label = btn.textContent;
-
-  btn.disabled = true;
-  btn.textContent = 'Menghubungi…';
-  out.textContent = inModal ? 'Menghubungi AI…' : '';
-  out.className = inModal ? 'text-[12px] text-sub' : 'text-[12px] font-semibold';
-
-  try {
-    const r = await api('/api/ai/test', { method: 'POST' });
-    out.className = inModal
-      ? 'text-[12px] font-semibold text-emerald-400'
-      : 'text-[12px] font-semibold text-emerald-400';
-    out.textContent = `OK · ${r.model} · ${r.latencyMs} ms`;
-  } catch (err) {
-    out.className = 'text-[12px] font-semibold text-rose-400';
-    out.textContent = err.message.slice(0, 80);
-  } finally {
-    btn.disabled = false;
-    btn.textContent = label;
-  }
 }
 
 async function ulangDiagnosa() {

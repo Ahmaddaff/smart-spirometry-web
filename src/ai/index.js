@@ -500,7 +500,7 @@ async function diagnose({ patient, session, attempts }) {
       session,
       attempts,
       quality,
-      note: 'API key AI belum dikonfigurasi, memakai mode aturan.',
+      note: 'Layanan AI belum dikonfigurasi pada server ini, sehingga hasil dihitung dengan aturan standar.',
     });
   }
 
@@ -521,7 +521,9 @@ async function diagnose({ patient, session, attempts }) {
         mode: 'ai',
         ...normalizeDiagnosis(parsed, { patient, session, quality }),
         disclaimer: DISCLAIMER,
-        note: errors.length ? `Provider utama gagal, cadangan dipakai: ${digest()}` : null,
+        // Ringkasan yang ramah pasien. Detail teknis provider hanya ditulis
+        // ke log server, tidak pernah ditampilkan ke pengguna.
+        note: errors.length ? 'Provider utama sedang tidak tersedia, hasil dihitung dengan model cadangan.' : null,
         latencyMs: Date.now() - startedAt,
       };
     } catch (err) {
@@ -538,7 +540,10 @@ async function diagnose({ patient, session, attempts }) {
     session,
     attempts,
     quality,
-    note: `Semua provider AI gagal (${digest()}).`,
+    // Pesan untuk pasien: menyebut layanan sedang sibuk, bukan dump error.
+    note: 'Layanan AI sedang sangat banyak dipakai sehingga tidak dapat dianalisis. Hasil dihitung dengan aturan standar. Silakan coba lagi beberapa saat lagi.',
+    // Detail teknis disimpan terpisah agar tidak tampil ke pasien.
+    debugNote: digest(),
   });
 }
 

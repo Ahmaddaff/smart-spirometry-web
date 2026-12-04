@@ -10,12 +10,12 @@ Dashboard web untuk sistem IoT spirometer (ESP8266) dengan **diagnosa otomatis b
 |---|---|
 | **Multi-pasien** | Setiap sesi terikat ke satu pasien (nama, usia, gender, tinggi, berat). Tidak lagi memakai `patient_id = 1` global. |
 | **Diagnosa AI otomatis** | Setelah `ATTEMPTS_REQUIRED` tiupan (default **3**), diagnosa langsung dijalankan dan tampil di dashboard tanpa klik apa pun. |
-| **Dua sumber zona, jelas dibedakan** | **Zona klinis** (badge utama, tabel, dan grafik) = % PEF terhadap target prediksi pasien — hijau ≥80%, kuning 50–79%, merah <50%. **LED alat** = ambang absolut firmware (hijau ≥800, kuning 500–799, merah <500 L/min), ditampilkan terpisah di legenda "Indikator LED Alat". |
+| **Indikator zona klinis** | Badge utama, tabel, dan warna titik grafik memakai % PEF terhadap target prediksi pasien — hijau ≥80%, kuning 50–79%, merah <50%. Panduan "Cara Membaca Hasil" menyorot zona aktif beserta artinya. |
 | **Pemisahan tiupan otomatis** | Satu tiupan dipisahkan dari tiupan berikutnya berdasarkan jeda waktu **atau** saat tekanan turun kembali ke baseline. Aman untuk alat yang mengirim 1 nilai per tiupan maupun yang streaming. Payload berstatus `status` (dari firmware ESP8266) selalu dihitung sebagai tiupan baru. |
 | **Dua driver database** | `memory` (langsung jalan, tanpa setup) dan `mysql` (Aiven/XAMPP) dengan migrasi otomatis. |
 | **Fallback tanpa API key** | Jika AI tidak tersedia, sistem tetap memberi diagnosa berbasis aturan persentase PEF. |
-| **Mode simulasi** | Tombol "Simulasi 3 Tiupan" untuk demo tanpa alat fisik. |
-| **Halaman uji `/demo`** | Website uji terpisah tanpa hardware: isi data pasien, kirim tiupan lewat `POST /api/data` sungguhan, lihat diagnosa AI, unduh PDF. |
+| **Uji tanpa alat (di luar repo ini)** | Dashboard tidak menyediakan mode uji. Pengujian tanpa hardware dilakukan di situs terpisah `https://breathesync-uji-tiup.vercel.app/`, yang memanggil API sungguhan. Tautannya tersedia di footer dashboard. |
+| **Mode simulasi lokal** | Tombol "Simulasi 3 Tiupan" hanya muncul bila `ALLOW_SIMULATE=true`; di produksi dinonaktifkan. |
 | **Laporan PDF ber-template** | Unduh hasil diagnosa memakai template "DIAGNOSA" (Cream Simple Modern Business Studio) — kop berisi judul, logo, kotak nama pasien, dan kaki berisi ketentuan + kontak. |
 | **Tema gelap / terang** | Toggle di header. Pilihan tersimpan di `localStorage` dan otomatis mengikuti setelan sistem bila belum pernah dipilih. |
 | **Aksesibilitas WCAG 2.1 AA** | Semua teks terverifikasi kontrasnya ≥ 4.5:1 pada kedua tema (154 elemen diperiksa otomatis). Font *Plus Jakarta Sans*, angka vital ekstra tebal + tabular. |
@@ -75,7 +75,6 @@ Hasil saat ini: **154 elemen teks, 0 gagal** di kedua tema.
 smart-spirometry-web/
 ├─ server.js                 # Express app + seluruh endpoint
 ├─ public/index.html         # Dashboard (single file, Tailwind + Chart.js)
-├─ public/demo.html          # Mode uji tanpa hardware (route /demo)
 ├─ public/logo-spirometry.png # Logo mark (latar transparan) + favicon
 ├─ src/
 │  ├─ config.js              # Pembacaan .env & preset provider AI
@@ -191,12 +190,11 @@ Server dan dashboard mengikuti kontrak tersebut:
 |---|---|
 | Pengelompokan tiupan | Payload yang membawa `status` **selalu** dihitung sebagai tiupan baru, jadi grafik berisi tepat sejumlah tiupan nyata (tidak digabung). |
 | Zona klinis (utama) | Badge "Zona Klinis Anda", tabel, dan warna titik grafik selalu memakai persentase terhadap target prediksi pasien. Ini bahasa standar spirometri / rencana tindakan asma. |
-| LED alat | `status` dari perangkat (atau ambang absolut bila tidak dikirim) ditampilkan terpisah di legenda "Indikator LED Alat" dan baris "LED alat: …", tanpa menggantikan penilaian klinis. |
+| Status `status` dari alat | Tetap disimpan di database sebagai `deviceZoneKey` dan dipakai API, tetapi **tidak ditampilkan lagi di dashboard** supaya tidak mengaburkan penilaian klinis. |
 | Threshold absolut | `500` L/min (Zona Merah) dan `800` L/min (Zona Kuning) di `src/spirometry.js` **harus sama** dengan konstanta di sketch Arduino. |
 
-Bila perangkat tidak mengirim `status` (simulator atau firmware lama), LED alat
-dihitung dari angka PEF memakai ambang yang sama dengan firmware. Zona klinis tetap
-berbasis persentase, supaya data simulasi tidak salah dibaca sebagai kondisi klinis.
+Bila perangkat tidak mengirim `status` (simulator atau firmware lama), tetap tidak
+ada perubahan pada tampilan: dashboard selalu memakai zona klinis berbasis persentase.
 
 Toleransi timestamp: firmware mengirim tiupan sesaat setelah selesai meniup; server
 menghitung jeda antar tiupan memakai `ATTEMPT_GAP_SECONDS` (default 6 detik) sebagai
@@ -248,26 +246,18 @@ Footer website menampilkan logo BreatheSync, nama produk, afiliasi, dan disclaim
 - Kop dan kaki laporan disembunyikan di layar (`display: none`) dan hanya muncul saat
   mencetak — dashboard utama tetap bersih.
 
-### Mode uji tanpa hardware (`/demo`)
+### Uji tanpa alat fisik
 
-Halaman **`/demo`** (route terpisah, `public/demo.html`) adalah website uji khusus
-tanpa alat fisik. Alurnya:
+Dashboard utama **tidak** menyediakan halaman `/demo` lagi. Pengujian tanpa
+hardware dilakukan di situs terpisah:
 
-1. **Langkah 1 — Data Pasien**: isi nama, usia, jenis kelamin, tinggi, berat →
-   tombol *Buat Sesi Pengujian* memanggil `POST /api/sessions`.
-2. **Langkah 2 — Simulasi Tiupan**: masukkan nilai PEF (L/min) atau pakai skenario
-   cepat, lalu tombol *Kirim 1 Tiupan* / *Kirim 3 Tiupan*. Data dikirim ke
-   **`POST /api/data`** dengan payload yang sama persis seperti firmware ESP8266
-   (`device_id`, `session_id`, `pressure`, `status`), sehingga alur ingest,
-   deteksi tiupan, dan diagnosa AI ikut teruji sungguhan.
-3. **Langkah 3 — Hasil & Unduh PDF**: menunggu diagnosa AI selesai, lalu tombol
-   *Unduh PDF* menghasilkan laporan dengan template DIAGNOSA di atas.
+**https://breathesync-uji-tiup.vercel.app/**
 
-Semua skenario uji tetap memakai backend, database, dan AI yang sama dengan
-dashboard utama — tidak ada data yang dipalsukan di sisi browser.
-
-> Route `/demo` memakai sesi dengan `deviceId` `SIM-DEMO` sehingga tidak bentrok
-> dengan alat fisik yang sedang terkoneksi (`SPIRO-01`).
+Situs itu hanya berisi panel tombol (ON/OFF perangkat, tahan-to-tiup, dan angka
+PEF). Ia memanggil API produksi yang sama dengan dashboard:
+`POST /api/device/heartbeat`, `POST /api/session/active`, dan `POST /api/data`.
+Jadi alur ingest, sesi, diagnosa, dan sinkronisasi dashboard tetap diuji
+sungguhan tanpa perlu ESP8266. Tautan ke situs ini tersedia di footer dashboard.
 
 ### Uji tanpa alat fisik (lainnya)
 
@@ -481,7 +471,7 @@ mengharuskan pembaca menelusuri seluruh teks:
 Kartu PEF juga menampilkan kalimat awam yang berubah menurut zona
 ("Artinya: …"), supaya angka tidak perlu diterjemahkan sendiri. Di bawahnya,
 kartu **Cara Membaca Hasil** menyorot zona yang sedang aktif dan memberi arti
-singkat untuk hijau / kuning / merah. Tombol di header kini punya keterangan
+singkat untuk hijau / kuning / merah. Ikon **i** di samping *Target Prediksi* dan *Capaian* menampilkan bubble penjelasan saat diarahkan maupun diklik/ditekan. Tombol di header kini punya keterangan
 singkat saat diarahkan (tooltip), dan "Reset Data" dibedakan jelas dari
 "Akhiri Sesi". Bila layanan AI gagal, ringkasan memakai kalimat ramah pengguna;
 detail teknis provider tetap tersimpan di seksi *Catatan Teknis & Batasan*.
@@ -507,7 +497,7 @@ Contoh keluaran: `variabilitas 20,7% · 2 terbaik 8,6% · tren meningkat · ATS 
 
 ### Catatan klinis penting
 
-- Ada **dua zona** yang ditampilkan dan sengaja dibedakan. **Zona klinis** (hijau ≥80%, kuning 50–79%, merah <50% dari target prediksi) menjadi badge utama, warna tabel, dan warna titik grafik. **LED alat** (hijau ≥800, kuning 500–799, merah <500 L/min) hanya menjadi catatan terpisah karena mencerminkan ambang absolut firmware, **bukan** penilaian klinis per pasien. Keduanya **tidak** menyebut pola obstruktif/restriktif — penentuan pola ada di `interpretation.pattern` dan tetap bersifat dugaan karena FEV1/FVC tidak diukur.
+- Dashboard hanya menampilkan **zona klinis** (hijau ≥80%, kuning 50–79%, merah <50% dari target prediksi) sebagai badge utama, warna tabel, dan warna titik grafik. Ambang absolut firmware tetap tersimpan di API tetapi tidak ditampilkan, agar tidak tertukar dengan penilaian klinis. Zona ini **tidak** menyebut pola obstruktif/restriktif — penentuan pola ada di `interpretation.pattern` dan tetap bersifat dugaan karena FEV1/FVC tidak diukur.
 - Ambang zona absolut (500/800 L/min) berasal dari firmware dan bersifat **umum**; ia tidak memperhitungkan tinggi badan, usia, atau jenis kelamin. Untuk penilaian per-pasien, selalu pakai zona klinis terhadap target prediksi.
 - Prompt secara eksplisit melarang AI menegakkan diagnosis pasti dan meresepkan obat.
 

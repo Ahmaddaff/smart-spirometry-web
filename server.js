@@ -306,6 +306,13 @@ app.post('/api/data', async (req, res) => {
       forceNewAttempt: Boolean(deviceZone),
     });
 
+    // Bila diagnosis sudah jadi lalu tiupan baru masuk, hitung ulang supaya
+    // angka dan kesimpulan di laporan selalu mengikuti data terbaru.
+    const stateSesudah = await db.getSessionState(sessionId);
+    if (stateSesudah && stateSesudah.session.diagnosisStatus === 'ready') {
+      await db.setDiagnosisStatus(sessionId, 'idle');
+    }
+
     maybeTriggerDiagnosis(sessionId, result.attemptCount);
 
     res.json({
@@ -484,11 +491,6 @@ app.post('/api/ai/test', async (req, res) => {
     reply: firstOk.reply,
     results,
   });
-});
-
-// Mode uji tanpa hardware: halaman demo terpisah untuk pengujian perangkat.
-app.get('/demo', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'demo.html'));
 });
 
 // SPA fallback (sintaks wildcard Express 4)

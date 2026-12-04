@@ -404,7 +404,8 @@
 
   /* ── Cetak / simpan PDF ────────────────────────────────────── */
   .kop-laporan,
-  .kaki-laporan { display: none; }
+  .kaki-laporan,
+  .ringkas-cetak { display: none; }
 
   /* ══════════════════════════════════════════════════════════════
      TEMPLATE LAPORAN "DIAGNOSA"
@@ -766,6 +767,9 @@
     * { box-shadow: none !important; text-shadow: none !important; }
     .no-print, #modal-pasien { display: none !important; }
 
+    /* Konten dashboard yang mentah tidak ikut dicetak. */
+    #diagnosa { display: none !important; }
+
     /* Kontainer laporan memakai lebar A4 penuh agar template rapi. */
     body > div.max-w-7xl {
       max-width: none !important;
@@ -809,17 +813,99 @@
       page-break-inside: avoid;
     }
 
-    /* Isi laporan */
-    #diagnosa {
-      border: 1px solid #E8EDE9 !important;
-      border-radius: 6px !important;
-      padding: 18px 20px !important;
+    /* ── Ringkasan cetak: angka + diagnosa + rangkuman ── */
+    .ringkas-cetak {
+      display: block !important;
+      background: #FFFFFF;
+      border: 1px solid #E8EDE9;
+      border-radius: 6px;
+      padding: 18px 22px 16px;
+      font-size: 11px;
+      color: #24352F;
+      line-height: 1.6;
     }
-    #diagnosa-body .chip,
-    #diagnosa-body .bg-elev,
-    #diagnosa-body .bg-elev2,
-    #diagnosa-body .bg-accent-soft {
-      border-color: #E3EAE5 !important;
+    .rc-judul {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: .14em;
+      color: #6C9285;
+      margin: 0 0 12px;
+    }
+    .rc-angka {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .rc-angka > div {
+      border: 1px solid #D9E2DC;
+      border-radius: 6px;
+      padding: 10px 12px;
+      background: #FEFDF8;
+    }
+    .rc-angka span {
+      display: block;
+      font-size: 8.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .08em;
+      color: #7C9189;
+      margin-bottom: 4px;
+    }
+    .rc-angka strong {
+      display: block;
+      font-size: 18px;
+      font-weight: 800;
+      color: #24352F;
+      line-height: 1.15;
+      font-variant-numeric: tabular-nums;
+    }
+    .rc-angka small { font-size: 10px; font-weight: 600; color: #7C9189; }
+    .rc-seksi { margin-top: 14px; break-inside: avoid; page-break-inside: avoid; }
+    .rc-seksi h4 {
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: .1em;
+      color: #6C9285;
+      margin: 0 0 6px;
+      padding-bottom: 4px;
+      border-bottom: 1px solid #D9E2DC;
+    }
+    .rc-kesimpulan {
+      background: #EEF4F0;
+      border-left: 3px solid #6C9285;
+      border-radius: 4px;
+      padding: 10px 12px;
+      font-size: 11.5px;
+      line-height: 1.65;
+      color: #24352F;
+    }
+    .rc-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .rc-chip {
+      border: 1px solid #B9CEC4;
+      background: #FEFDF8;
+      border-radius: 999px;
+      padding: 3px 10px;
+      font-size: 9px;
+      font-weight: 700;
+      color: #55796D;
+    }
+    .rc-list { margin: 0; padding-left: 16px; }
+    .rc-list li { margin-bottom: 3px; }
+    .rc-2kol { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .rc-perhatian {
+      background: #FDF3F1;
+      border-left: 3px solid #C0564B;
+      border-radius: 4px;
+      padding: 9px 12px;
+      color: #7A3A31;
     }
 
     .lap-toolbar { display: none !important; }
@@ -1035,6 +1121,9 @@
   </div>
 
   <!-- ══════════════ KARTU DIAGNOSA AI ══════════════ -->
+  <!-- Ringkasan cetak: hanya dipakai saat Unduh PDF / Cetak Laporan -->
+  <section id="ringkas-cetak" class="ringkas-cetak" aria-hidden="true"></section>
+
   <section id="diagnosa" class="bg-card border border-line rounded-2xl shadow-[var(--c-shadow)] p-5">
     <div class="no-print flex flex-wrap items-center justify-between gap-3 mb-4">
       <div class="flex items-center gap-2.5">
@@ -1830,6 +1919,91 @@ function formatTelepon(nomor) {
   return bersih.replace(/^(\+\d{2})(\d+)$/, '$1 $2');
 }
 
+/**
+ * Ringkasan laporan yang dipakai untuk cetak / PDF.
+ * Menampilkan angka pemeriksaan, diagnosa, dan rangkuman — bukan data mentah.
+ */
+function renderRingkasCetak(data) {
+  const box = el('ringkas-cetak');
+  if (!box || !data || !data.session || !data.diagnosis) return;
+
+  const s = data.session;
+  const d = data.diagnosis;
+  const interp = d.interpretation || {};
+  const fu = d.follow_up || {};
+  const aman = (v) => escapeHtml(v == null || v === '' ? '' : String(v));
+
+  const daftar = (items, maks) =>
+    (Array.isArray(items) && items.length ? items.slice(0, maks || 4) : [])
+      .map((t) => `<li>${aman(t)}</li>`)
+      .join('');
+
+  const langkah = [
+    ...(fu.segera || []),
+    ...(Array.isArray(d.recommendation) ? d.recommendation : []),
+  ];
+  const kondisi = (d.possible_conditions || [])
+    .slice(0, 3)
+    .map((c) => `<span class="rc-chip">${aman(c.name)} · ${aman(c.likelihood)}</span>`)
+    .join('');
+  const bahaya = Array.isArray(d.red_flags) && d.red_flags.length
+    ? `<div class="rc-seksi rc-perhatian">
+         <h4>Perlu Perhatian Khusus</h4>
+         <ul class="rc-list">${daftar(d.red_flags, 4)}</ul>
+       </div>`
+    : '';
+  const tindak = langkah.length
+    ? `<div class="rc-seksi">
+         <h4>Tindak Lanjut</h4>
+         <ul class="rc-list">${daftar(langkah, 4)}</ul>
+       </div>`
+    : '';
+  const edukasi = Array.isArray(d.patient_education) && d.patient_education.length
+    ? `<div class="rc-seksi">
+         <h4>Edukasi Pasien</h4>
+         <ul class="rc-list">${daftar(d.patient_education, 3)}</ul>
+       </div>`
+    : '';
+
+  box.innerHTML = `
+    <p class="rc-judul">Hasil Pemeriksaan</p>
+
+    <div class="rc-angka">
+      <div><span>PEF Terbaik</span><strong>${aman(s.pefBest)}</strong><small>L/min</small></div>
+      <div><span>Target Prediksi</span><strong>${aman(s.targetPef)}</strong><small>L/min</small></div>
+      <div><span>Capaian</span><strong>${aman(s.pct)}%</strong><small>dari target</small></div>
+      <div><span>Zona</span><strong>${aman(s.zoneKey ? s.zoneKey.charAt(0).toUpperCase() + s.zoneKey.slice(1) : (s.pct >= 80 ? 'Hijau' : s.pct >= 50 ? 'Kuning' : 'Merah'))}</strong><small>${aman(s.zoneLabel || '')}</small></div>
+    </div>
+
+    <div class="rc-seksi">
+      <h4>Diagnosa</h4>
+      <div class="rc-kesimpulan">${aman(d.summary || '')}</div>
+      <div class="rc-bar">
+        <span class="rc-chip">Tingkat: ${aman(d.severity)}</span>
+        <span class="rc-chip">Pola: ${aman(interp.pattern || '—')}</span>
+        <span class="rc-chip">Keyakinan: ${aman(d.confidence)}%</span>
+        ${d.referral && d.referral.needed ? '<span class="rc-chip">Perlu rujukan</span>' : ''}
+      </div>
+    </div>
+
+    <div class="rc-2kol">
+      <div>
+        ${tindak}
+        ${bahaya}
+      </div>
+      <div>
+        ${kondisi ? `<div class="rc-seksi"><h4>Kemungkinan Kondisi</h4><div class="rc-bar" style="display:block">${kondisi}</div></div>` : ''}
+        ${edukasi}
+      </div>
+    </div>
+
+    <div class="rc-seksi">
+      <h4>Rangkuman Data</h4>
+      <div>${aman(d.data_basis || dasarDataPasien(s))}</div>
+      <div style="margin-top:4px">Pemeriksaan menggunakan ${aman(s.attemptCount || 0)} tiupan. ${aman(interp.explanation || interp.reasoning || '')}</div>
+    </div>`;
+}
+
 /** Fallback bila diagnosis lama belum punya ringkasan data_basis. */
 function dasarDataPasien(s) {
   const p = s.patient || {};
@@ -1902,6 +2076,7 @@ function renderDiagnosis(data) {
   setTombolPdf(true);
   renderKopLaporan(data);
   renderKakiLaporan(data);
+  renderRingkasCetak(data);
 
   const q = diag.qualityMetrics || {};
   const interp = diag.interpretation || {};
@@ -2272,6 +2447,7 @@ function unduhPdf() {
 
   renderKopLaporan(state.data);
   renderKakiLaporan(state.data);
+  renderRingkasCetak(state.data);
   judulSebelumPdf = document.title;
   document.title = `Laporan Smart Spirometry - ${state.data.session.patient.name}`;
 
@@ -2318,6 +2494,7 @@ window.addEventListener('beforeprint', () => {
   if (state.data && state.data.diagnosis) {
     renderKopLaporan(state.data);
     renderKakiLaporan(state.data);
+    renderRingkasCetak(state.data);
   }
   document.querySelectorAll('#diagnosa-body details.lap').forEach((d) => {
     d.dataset.sebelumCetak = d.open ? '1' : '0';

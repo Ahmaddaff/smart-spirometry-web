@@ -826,14 +826,18 @@
   .footer-institusi { font-size: 12px; line-height: 1.6; color: var(--c-sub2); }
   .footer-social { display: flex; flex-wrap: wrap; gap: 9px; margin: 12px 0 10px; }
   .footer-sosial-link {
-    width: 36px;
-    height: 36px;
-    display: grid;
-    place-items: center;
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 0 10px;
     border-radius: 10px;
     border: 1px solid var(--c-line);
     background: var(--c-elev2);
     color: var(--c-sub);
+    font-size: 11px;
+    font-weight: 600;
     transition: color .18s ease, border-color .18s ease, transform .18s ease;
   }
   .footer-sosial-link:hover {
@@ -841,6 +845,7 @@
     border-color: var(--c-accent-line);
     transform: translateY(-2px);
   }
+  .footer-sosial-label { white-space: nowrap; }
   .footer-kontak-teks {
     font-size: 11px;
     line-height: 1.8;
@@ -921,7 +926,7 @@
       color: #24352F !important;
       background: #FEFDF8 !important;
       border-radius: 6px;
-      padding: 22px 26px 18px;
+      padding: 18px 26px 14px;
       margin-bottom: 0 !important;
       border: 1px solid #E8EDE9;
       break-inside: avoid;
@@ -930,12 +935,12 @@
       font-family: "Plus Jakarta Sans", Inter, sans-serif !important;
     }
     /* Ruang untuk kop yang menempel di setiap halaman. */
-    .ringkas-cetak { padding-top: 46mm !important; }
+    .ringkas-cetak { padding-top: 62mm !important; }
     .tmpl-judul { font-size: 42px !important; }
     .tmpl-subjudul { font-size: 11px !important; }
     .tmpl-logo { height: 50px !important; }
     .tmpl-kotak { min-width: 232px !important; padding: 13px 22px !important; }
-    .tmpl-info { margin-top: 18px !important; }
+    .tmpl-info { margin-top: 12px !important; padding-top: 10px !important; }
 
     /* ── Kaki laporan "DIAGNOSA" ──
        Kaki laporan tetap mengalir normal (bukan fixed) supaya hanya
@@ -992,6 +997,8 @@
       border-radius: 6px;
       padding: 10px 12px;
       background: #FBFBF7;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
     .rc-angka span {
       display: block;
@@ -1429,15 +1436,19 @@
         <div class="footer-social">
           <a class="footer-sosial-link" href="tel:+62895421169504" aria-label="Telepon BreatheSync" title="+62895421169504">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+            <span class="footer-sosial-label">Telepon</span>
           </a>
           <a class="footer-sosial-link" href="mailto:breathesync@gmail.com" aria-label="Email BreatheSync" title="breathesync@gmail.com">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m2 7 10 6 10-6"/></svg>
+            <span class="footer-sosial-label">Email</span>
           </a>
           <a class="footer-sosial-link" href="https://breathesync-uji-tiup.vercel.app/" target="_blank" rel="noopener noreferrer" aria-label="Website uji tiupan tanpa alat" title="Uji dashboard tanpa alat fisik">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 0 20 15.3 15.3 0 0 1 0-20z"/></svg>
+            <span class="footer-sosial-label">Uji tanpa alat</span>
           </a>
-          <a class="footer-sosial-link" href="https://profilesmartspirometry.vercel.app/" target="_blank" rel="noopener noreferrer" aria-label="Tentang kami" title="Tentang kami - Smart Spirometry">
+          <a class="footer-sosial-link" href="https://profilesmartspirometry.vercel.app/" target="_blank" rel="noopener noreferrer" aria-label="Tentang BreatheSync" title="Tentang BreatheSync dan Smart Spirometry">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+            <span class="footer-sosial-label">Tentang kami</span>
           </a>
         </div>
         <p class="footer-kontak-teks">

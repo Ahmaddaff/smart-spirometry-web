@@ -202,7 +202,7 @@ cadangan untuk perangkat yang mengirim data secara bertahap.
 
 ### Unduh hasil diagnosa sebagai PDF
 
-Tombol **Unduh PDF** selalu terlihat di header kartu Diagnosa AI, tetapi dalam keadaan
+Tombol **Simpan hasil untuk dokter** (dulu bernama *Unduh PDF*) selalu terlihat di header kartu Diagnosa AI, tetapi dalam keadaan
 `disabled` sampai analisa selesai. Tombol ini membuka dialog cetak browser dengan kop
 laporan khusus; pilih **Save as PDF** untuk mendapatkan berkas PDF. Semua accordion
 rincian otomatis terbuka saat dicetak.
@@ -471,7 +471,7 @@ mengharuskan pembaca menelusuri seluruh teks:
 Kartu PEF juga menampilkan kalimat awam yang berubah menurut zona
 ("Artinya: …"), supaya angka tidak perlu diterjemahkan sendiri. Di bawahnya,
 kartu **Cara Membaca Hasil** menyorot zona yang sedang aktif dan memberi arti
-singkat untuk hijau / kuning / merah. Ikon **i** di samping *Target Prediksi*, *Capaian*, *Progres Tiupan*, *Diagnosa AI*, dan *Langkah pertama* menampilkan bubble penjelasan saat diarahkan maupun diklik/ditekan — termasuk checklist teknik meniup dan panduan tindak lanjut sesuai zona, tanpa mengubah tata letak hasil. Tombol di header kini punya keterangan
+singkat untuk hijau / kuning / merah. Ikon **i** di samping *Target Prediksi*, *Capaian*, *Progres Tiupan*, *Diagnosa AI*, dan *Langkah pertama* menampilkan bubble penjelasan saat diarahkan maupun diklik/ditekan — termasuk checklist teknik meniup dan panduan tindak lanjut sesuai zona, tanpa mengubah tata letak hasil. Ikon **i** sengaja diberi warna aksen supaya lebih mudah ditemukan. Form pasien juga memuat catatan privasi singkat. Tombol di header kini punya keterangan
 singkat saat diarahkan (tooltip), dan "Reset Data" dibedakan jelas dari
 "Akhiri Sesi". Bila layanan AI gagal, ringkasan memakai kalimat ramah pengguna;
 detail teknis provider tetap tersimpan di seksi *Catatan Teknis & Batasan*.

@@ -159,9 +159,9 @@
   .info-wrap { position: relative; display: inline-flex; align-items: center; }
   .info-trigger {
     display: inline-grid; place-items: center;
-    width: 15px; height: 15px; margin-left: 5px; padding: 0;
-    border-radius: 9999px; border: 1px solid var(--c-line);
-    background: var(--c-elev2); color: var(--c-sub);
+    width: 16px; height: 16px; margin-left: 5px; padding: 0;
+    border-radius: 9999px; border: 1px solid var(--c-accent-line);
+    background: var(--c-accent-soft); color: var(--c-accent);
     font-size: 10px; font-weight: 800; line-height: 1; cursor: pointer;
     transition: all .2s ease;
   }
@@ -1100,7 +1100,10 @@
       <h2 class="text-lg font-bold text-accent">Data Pasien</h2>
       <button onclick="tutupModal()" id="btn-tutup-modal" class="text-sub hover:text-ink2 text-xl leading-none">&times;</button>
     </div>
-    <p class="text-xs text-sub mb-5">Data ini dipakai untuk menghitung nilai prediksi PEF dan konteks diagnosa AI.</p>
+    <p class="text-xs text-sub mb-2">Data ini dipakai untuk menghitung nilai prediksi PEF dan konteks diagnosa AI.</p>
+    <p class="text-[11px] text-sub2 leading-relaxed mb-5">
+      Usia, jenis kelamin, dan tinggi diperlukan untuk menentukan target PEF. Data hanya dipakai pada sesi ini dan laporan hasil. Pemeriksaan ini untuk pemantauan awal, bukan pengganti diagnosis dokter.
+    </p>
 
     <form id="form-pasien" class="space-y-3.5" onsubmit="buatSesi(event)">
       <div>
@@ -1369,7 +1372,7 @@
         <button id="btn-pdf" onclick="unduhPdf()" disabled
                 title="Hasil diagnosa belum tersedia"
                 class="no-print px-3 py-1.5 text-[12px] font-bold rounded-lg bg-elev2 text-sub border border-line opacity-50 cursor-not-allowed transition">
-          Unduh PDF
+          Simpan hasil untuk dokter
         </button>
         <button id="btn-cetak" onclick="window.print()" class="hidden no-print px-3 py-1.5 text-[12px] font-semibold rounded-lg bg-accent-soft hover:brightness-110 text-accent border border-accent-line transition">
           Cetak Laporan
@@ -2767,7 +2770,7 @@ function setTombolPdf(aktif) {
   if (!btn) return;
   btn.disabled = !aktif;
   btn.title = aktif
-    ? 'Unduh laporan diagnosa sebagai PDF'
+    ? 'Simpan laporan hasil untuk dibawa ke dokter'
     : 'Hasil diagnosa belum tersedia';
   btn.classList.toggle('opacity-50', !aktif);
   btn.classList.toggle('cursor-not-allowed', !aktif);

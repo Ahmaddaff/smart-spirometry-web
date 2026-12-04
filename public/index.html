@@ -806,6 +806,24 @@
   }
   .footer-kontak-teks a { color: var(--c-sub); }
   .footer-kontak-teks a:hover { color: var(--c-accent); }
+  /* Tautan uji tanpa alat sengaja dibuat menonjol seperti tombol. */
+  .footer-uji {
+    display: inline-flex; align-items: center; gap: 7px;
+    margin-top: 8px; padding: 8px 12px;
+    border: 1px solid var(--c-accent-line);
+    border-radius: 9999px;
+    background: var(--c-accent-soft);
+    color: var(--c-accent) !important;
+    font-size: 11px; font-weight: 700; line-height: 1.3;
+    text-decoration: none;
+    transition: background .18s ease, color .18s ease, transform .18s ease, border-color .18s ease;
+  }
+  .footer-uji:hover {
+    background: var(--c-accent); color: var(--c-accent-ink) !important;
+    border-color: var(--c-accent); transform: translateY(-2px);
+  }
+  .footer-uji:focus-visible { outline: 3px solid var(--c-accent-line); outline-offset: 2px; }
+  .footer-uji .footer-uji-panah { font-size: 13px; line-height: 1; }
   .footer-bottom {
     position: relative;
     z-index: 1;
@@ -1368,7 +1386,12 @@
         <p class="footer-kontak-teks">
           <a href="tel:+62895421169504">+62895421169504</a> ·
           <a href="mailto:breathesync@gmail.com">breathesync@gmail.com</a><br>
-          Uji tanpa alat: <a href="https://breathesync-uji-tiup.vercel.app/" target="_blank" rel="noopener noreferrer">breathesync-uji-tiup.vercel.app</a>
+          <a class="footer-uji" href="https://breathesync-uji-tiup.vercel.app/" target="_blank" rel="noopener noreferrer"
+             title="Buka halaman pengujian tanpa alat fisik">
+            <span aria-hidden="true">Uji tanpa alat</span>
+            <span>breathesync-uji-tiup.vercel.app</span>
+            <span class="footer-uji-panah" aria-hidden="true">↗</span>
+          </a>
         </p>
         <button type="button" class="footer-ke-atas-bawah" onclick="keAtas()" aria-label="Kembali ke bagian atas halaman">
           <span aria-hidden="true">↑</span> Back to top

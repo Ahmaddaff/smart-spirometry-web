@@ -165,6 +165,11 @@ app.get('/api/health', async (req, res) => {
  * Heartbeat dari ESP8266 / perangkat keras.
  * Kirim POST ini tiap 5-10 detik saat alat menyala supaya indikator ON.
  * Setiap POST /api/data juga otomatis dihitung sebagai heartbeat.
+ *
+ * Untuk mematikan indikator, kirim { offline: true }. Ini menulis
+ * timestamp heartbeat yang sudah kedaluwarsa sehingga getDeviceStatus()
+ * langsung melaporkan OFF tanpa mengubah jendela online global.
+ * Hardware lama yang tidak mengirim field ini tetap berperilaku sama.
  */
 app.post('/api/device/heartbeat', async (req, res) => {
   const deviceId = String(
@@ -172,11 +177,17 @@ app.post('/api/device/heartbeat', async (req, res) => {
   ).trim().slice(0, 50);
   if (!deviceId) return fail(res, 400, 'device_id wajib diisi.');
 
+  const offline = req.body.offline === true || req.body.status === 'off';
+  const timestamp = offline
+    ? Date.now() - config.device.onlineWindowMs - 1000
+    : Date.now();
+
   try {
-    const status = await db.touchDevice(deviceId);
+    const status = await db.touchDevice(deviceId, timestamp);
     res.json({
       ok: true,
       ...status,
+      online: !offline,
       onlineWindowMs: config.device.onlineWindowMs,
     });
   } catch (err) {

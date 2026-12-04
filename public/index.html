@@ -1132,6 +1132,8 @@ const state = {
   allowSimulate: false,
   timer: null,
   deviceTimer: null,
+  sessionTimer: null,
+  sesiSengajaDitutup: false,
   busy: false,
   openSections: null,
 };
@@ -1248,6 +1250,7 @@ async function boot() {
   if (state.deviceTimer) clearInterval(state.deviceTimer);
   state.deviceTimer = setInterval(refreshDeviceStatus, 3000);
 
+  startSinkronSesi();
   try {
     const active = await api('/api/session/active');
     adoptSession(active);
@@ -1299,6 +1302,7 @@ async function buatSesi(event) {
       body: JSON.stringify(body),
     });
     el('form-pasien').reset();
+    state.sesiSengajaDitutup = false;
     adoptSession(payload);
   } catch (err) {
     errBox.textContent = err.message;
@@ -1323,6 +1327,33 @@ async function refresh() {
   } catch (err) {
     console.error('poll', err.message);
   }
+}
+
+/**
+ * Ikuti sesi aktif terbaru di server.
+ *
+ * Panel uji / perangkat bisa membuat sesi baru lewat API saat dashboard
+ * sudah terbuka. Tanpa sinkronisasi ini dashboard tetap terkunci pada
+ * sessionId lama sehingga tiupan dari panel tidak pernah tampil.
+ * flag `sesiSengajaDitutup` dipakai agar tombol "Akhiri Sesi" tidak
+ * langsung mengadopsi sesi lain yang masih aktif.
+ */
+async function sinkronSesiAktif() {
+  if (state.sesiSengajaDitutup || state.busy || judulSebelumPdf) return;
+  try {
+    const active = await api('/api/session/active');
+    if (!active || !active.session) return;
+    if (active.session.id !== state.sessionId) {
+      adoptSession(active);
+    }
+  } catch (err) {
+    // Tidak ada sesi aktif — biarkan modal pasien yang mengatur.
+  }
+}
+
+function startSinkronSesi() {
+  if (state.sessionTimer) clearInterval(state.sessionTimer);
+  state.sessionTimer = setInterval(sinkronSesiAktif, 3000);
 }
 
 /* ───────────────── Render ───────────────── */
@@ -2131,6 +2162,7 @@ async function akhiriSesi() {
   try {
     await api(`/api/session/${state.sessionId}/complete`, { method: 'POST' });
     state.sessionId = null;
+    state.sesiSengajaDitutup = true;
     if (state.timer) clearInterval(state.timer);
 
     el('pef-value').textContent = '0';

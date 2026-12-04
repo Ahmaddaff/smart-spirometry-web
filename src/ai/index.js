@@ -429,7 +429,9 @@ function ruleBasedDiagnosis({ patient, session, attempts, quality, note }) {
     summary:
       `PEF terbaik ${session.pefBest} L/min (${pct}% prediksi) untuk ${patient.name}, ` +
       `${patient.age} tahun. Kategori ${severity} dengan pola dugaan ${pattern.toLowerCase()}. ` +
-      (note ? `Catatan: ${note}` : 'Dihitung dengan aturan persentase PEF.'),
+      (note
+        ? 'Hasil dihitung dengan aturan klinis standar karena layanan analisis AI sementara tidak tersedia; angka dan zona tetap valid.'
+        : 'Dihitung dengan aturan persentase PEF.'),
     interpretation: { pef_category: `${pct}% dari prediksi`, pattern, pattern_reason: patternReason },
     quality: { technique: quality.label, note: quality.note },
     qualityMetrics: quality,

@@ -125,6 +125,37 @@
   html.light .zone-kuning   { background:#FEF6E7; color:#92400E; border-color:#F3D9A6; box-shadow: 0 0 18px rgba(245,158,11,.10); }
   html.light .zone-merah    { background:#FDECEF; color:#9F1239; border-color:#F3C4CF; box-shadow: 0 0 18px rgba(244,63,94,.10); }
 
+  /* ── Panduan zona: legenda yang dipakai sebagai penjelasan ─ */
+  .legend-item {
+    display: flex; align-items: center; gap: .55rem;
+    padding: .5rem .7rem; border-radius: .75rem;
+    border: 1px solid var(--c-line);
+    background: var(--c-elev2);
+    transition: all .25s ease;
+  }
+  .legend-item.aktif { font-weight: 700; }
+  .legend-dot { width: .6rem; height: .6rem; border-radius: 9999px; flex: none; }
+  .legend-dot.hijau  { background: #10B981; }
+  .legend-dot.kuning { background: #F59E0B; }
+  .legend-dot.merah  { background: #F43F5E; }
+  .legend-tile { text-align: center; padding: .5rem .35rem; border-radius: .75rem; }
+  .legend-penanda {
+    display: none; margin-left: auto; flex: none;
+    font-size: 10px; font-weight: 800; text-transform: uppercase;
+    letter-spacing: .04em;
+  }
+  .legend-item.aktif .legend-penanda { display: inline-flex; }
+  /* Baris aktif memakai warna zona yang sama dengan badge utama. */
+  .legend-item.zone-hijau { background: rgba(16,185,129,.13); color: #34D399; border-color: rgba(16,185,129,.45); box-shadow: none; }
+  .legend-item.zone-kuning { background: rgba(245,158,11,.13); color: #FBBF24; border-color: rgba(245,158,11,.45); box-shadow: none; }
+  .legend-item.zone-merah { background: rgba(244,63,94,.13); color: #FB7185; border-color: rgba(244,63,94,.45); box-shadow: none; }
+  html.light .legend-item.zone-hijau { background: #E7F7F1; color: #0B6B4F; border-color: #B7E4D2; }
+  html.light .legend-item.zone-kuning { background: #FEF6E7; color: #92400E; border-color: #F3D9A6; }
+  html.light .legend-item.zone-merah { background: #FDECEF; color: #9F1239; border-color: #F3C4CF; }
+  .legend-item.zone-hijau .text-sub,
+  .legend-item.zone-kuning .text-sub,
+  .legend-item.zone-merah .text-sub { color: inherit; opacity: .85; }
+
   /* ── Chip status ──────────────────────────────────────────── */
   .chip { display:inline-flex; align-items:center; gap:.35rem; padding:.28rem .65rem; border-radius:9999px; font-size:.75rem; font-weight:700; letter-spacing:.01em; }
 
@@ -779,18 +810,28 @@
       gap: 0 !important;
     }
 
-    /* ── Template kop "DIAGNOSA" ── */
+    /* ── Template kop "DIAGNOSA" ──
+       position:fixed membuat kop diulang browser di SETIAP lembar saat cetak. */
     .kop-laporan {
       display: block !important;
+      position: fixed !important;
+      top: 0 !important;
+      left: 0 !important;
+      right: 0 !important;
+      z-index: 10 !important;
       color: #24352F !important;
       background: #FEFDF8 !important;
       border-radius: 6px;
       padding: 22px 26px 18px;
-      margin-bottom: 14px;
+      margin-bottom: 0 !important;
       border: 1px solid #E8EDE9;
       break-inside: avoid;
       page-break-inside: avoid;
+      /* Kop memakai font sans modern agar kontras dengan isi laporan. */
+      font-family: "Plus Jakarta Sans", Inter, sans-serif !important;
     }
+    /* Ruang untuk kop yang menempel di setiap halaman. */
+    .ringkas-cetak { padding-top: 46mm !important; }
     .tmpl-judul { font-size: 42px !important; }
     .tmpl-subjudul { font-size: 11px !important; }
     .tmpl-logo { height: 50px !important; }
@@ -803,7 +844,7 @@
        .tmpl-penjor yang-are spacer di halaman template. */
     .kaki-laporan {
       display: block !important;
-      color: #24352F !important;
+      color: #000000 !important;
       background: #FEFDF8 !important;
       border: 1px solid #E8EDE9;
       border-radius: 6px;
@@ -811,26 +852,35 @@
       margin-top: 12px;
       break-inside: avoid;
       page-break-inside: avoid;
+      font-family: "Times New Roman", Times, serif !important;
     }
+    .kaki-laporan h4 { color: #000000 !important; }
+    .kaki-laporan p { color: #000000 !important; text-align: justify !important; }
+    .kaki-laporan .tmpl-kontak { color: #000000 !important; }
 
-    /* ── Ringkasan cetak: angka + diagnosa + rangkuman ── */
+    /* ── Ringkasan cetak: angka + diagnosa + rangkuman ──
+       Isi laporan sengaja dibedakan dari kop: Times New Roman hitam,
+       rata kanan-kiri, supaya jelas mana hasil diagnosanya. */
     .ringkas-cetak {
       display: block !important;
       background: #FFFFFF;
       border: 1px solid #E8EDE9;
       border-radius: 6px;
       padding: 18px 22px 16px;
-      font-size: 11px;
-      color: #24352F;
+      font-family: "Times New Roman", Times, serif !important;
+      font-size: 12px !important;
+      color: #000000 !important;
       line-height: 1.6;
+      text-align: justify !important;
     }
     .rc-judul {
-      font-size: 11px;
-      font-weight: 800;
+      font-size: 12px;
+      font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: .14em;
-      color: #6C9285;
+      letter-spacing: .08em;
+      color: #000000 !important;
       margin: 0 0 12px;
+      text-align: left !important;
     }
     .rc-angka {
       display: grid;
@@ -839,48 +889,51 @@
       margin-bottom: 16px;
     }
     .rc-angka > div {
-      border: 1px solid #D9E2DC;
+      border: 1px solid #B9C9C1;
       border-radius: 6px;
       padding: 10px 12px;
-      background: #FEFDF8;
+      background: #FBFBF7;
     }
     .rc-angka span {
       display: block;
-      font-size: 8.5px;
+      font-size: 9px;
       font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: .08em;
-      color: #7C9189;
+      letter-spacing: .06em;
+      color: #444444 !important;
       margin-bottom: 4px;
+      text-align: left !important;
     }
     .rc-angka strong {
       display: block;
       font-size: 18px;
-      font-weight: 800;
-      color: #24352F;
+      font-weight: 700;
+      color: #000000 !important;
       line-height: 1.15;
       font-variant-numeric: tabular-nums;
+      text-align: left !important;
     }
-    .rc-angka small { font-size: 10px; font-weight: 600; color: #7C9189; }
+    .rc-angka small { font-size: 9px; font-weight: 400; color: #444444 !important; }
     .rc-seksi { margin-top: 14px; break-inside: avoid; page-break-inside: avoid; }
     .rc-seksi h4 {
-      font-size: 10px;
-      font-weight: 800;
+      font-size: 11px;
+      font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: .1em;
-      color: #6C9285;
+      letter-spacing: .06em;
+      color: #000000 !important;
       margin: 0 0 6px;
       padding-bottom: 4px;
-      border-bottom: 1px solid #D9E2DC;
+      border-bottom: 1px solid #999999;
+      text-align: left !important;
     }
     .rc-kesimpulan {
-      background: #EEF4F0;
+      background: #F7F7F2;
       border-left: 3px solid #6C9285;
       border-radius: 4px;
       padding: 10px 12px;
-      font-size: 11.5px;
-      line-height: 1.65;
-      color: #24352F;
+      font-size: 12px;
+      line-height: 1.7;
+      color: #000000 !important;
     }
     .rc-bar {
       display: flex;
@@ -889,15 +942,15 @@
       margin-top: 8px;
     }
     .rc-chip {
-      border: 1px solid #B9CEC4;
-      background: #FEFDF8;
-      border-radius: 999px;
-      padding: 3px 10px;
-      font-size: 9px;
-      font-weight: 700;
-      color: #55796D;
+      border: 1px solid #999999;
+      background: #FFFFFF;
+      border-radius: 3px;
+      padding: 3px 8px;
+      font-size: 10px;
+      font-weight: 400;
+      color: #000000 !important;
     }
-    .rc-list { margin: 0; padding-left: 16px; }
+    .rc-list { margin: 0; padding-left: 18px; }
     .rc-list li { margin-bottom: 3px; }
     .rc-2kol { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
     .rc-perhatian {
@@ -905,8 +958,32 @@
       border-left: 3px solid #C0564B;
       border-radius: 4px;
       padding: 9px 12px;
-      color: #7A3A31;
+      color: #000000 !important;
     }
+
+    /* Tabel hasil pengujian */
+    .rc-tabel {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: "Times New Roman", Times, serif !important;
+      font-size: 11px;
+      color: #000000 !important;
+      margin-top: 4px;
+    }
+    .rc-tabel th,
+    .rc-tabel td {
+      border: 1px solid #999999;
+      padding: 5px 7px;
+      text-align: left;
+      vertical-align: middle;
+    }
+    .rc-tabel th {
+      background: #F0F3F0;
+      font-weight: 700;
+      text-align: center;
+    }
+    .rc-tabel td.angka,
+    .rc-tabel td.tengah { text-align: center; font-variant-numeric: tabular-nums; }
 
     .lap-toolbar { display: none !important; }
     details.lap { break-inside: avoid; page-break-inside: avoid; }
@@ -1017,11 +1094,11 @@
     </div>
 
     <div class="flex flex-wrap items-center gap-2">
-      <span id="pill-device" class="chip device-off" aria-label="Status perangkat: OFF"><span class="device-dot"></span>Device: OFF</span>
-      <a href="/demo" class="px-3 py-2 text-[12px] font-semibold rounded-xl bg-accent-soft text-accent border border-accent-line hover:brightness-110 transition">Mode Uji</a>
-      <button onclick="bukaModal()" class="px-3 py-2 text-[12px] font-semibold rounded-xl bg-accent-soft text-accent border border-accent-line hover:brightness-110 transition">+ Pasien Baru</button>
-      <button onclick="resetSesi()" class="px-3 py-2 text-[12px] font-semibold rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/30 hover:bg-rose-500/20 transition">Reset Data</button>
-      <button onclick="akhiriSesi()" class="px-3 py-2 text-[12px] font-semibold rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/30 hover:bg-amber-500/20 transition">Akhiri Sesi</button>
+      <span id="pill-device" class="chip device-off" aria-label="Status perangkat: OFF" title="Menunjukkan apakah alat spirometry sedang terhubung"><span class="device-dot"></span>Perangkat: OFF</span>
+      <a href="/demo" title="Halaman pengujian tanpa perangkat keras" class="px-3 py-2 text-[12px] font-semibold rounded-xl bg-accent-soft text-accent border border-accent-line hover:brightness-110 transition">Mode Uji</a>
+      <button onclick="bukaModal()" title="Mulai pemeriksaan untuk pasien baru" class="px-3 py-2 text-[12px] font-semibold rounded-xl bg-accent-soft text-accent border border-accent-line hover:brightness-110 transition">+ Pasien Baru</button>
+      <button onclick="resetSesi()" title="Hapus tiupan pada sesi ini, sesi tetap berjalan" class="px-3 py-2 text-[12px] font-semibold rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/30 hover:bg-rose-500/20 transition">Reset Data</button>
+      <button onclick="akhiriSesi()" title="Tutup sesi, hapus semua data, lalu minta data pasien baru" class="px-3 py-2 text-[12px] font-semibold rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/30 hover:bg-amber-500/20 transition">Akhiri Sesi</button>
       <button id="btn-tema" class="theme-toggle" onclick="toggleTema()" role="switch" aria-checked="false"
               aria-label="Ganti mode terang atau gelap" title="Mode terang / gelap">
         <span id="ikon-tema" aria-hidden="true">🌙</span>
@@ -1046,16 +1123,19 @@
         </div>
 
         <div class="grid grid-cols-2 gap-2 mb-3">
-          <div class="bg-elev border border-line rounded-lg px-2.5 py-2" title="Perkiraan PEF untuk pasien dengan usia, gender, dan tinggi serupa">
+          <div class="bg-elev border border-line rounded-lg px-2.5 py-2" title="Perkiraan PEF untuk pasien dengan usia, jenis kelamin, dan tinggi badan yang sama">
             <p class="text-[12px] text-sub">Target Prediksi <span aria-hidden="true">ⓘ</span></p>
             <p id="target-value" class="text-sm font-bold text-accent">—</p>
+            <p class="text-[10px] text-sub2 leading-tight mt-0.5">Nilai normal sesuai pasien</p>
           </div>
           <div class="bg-elev border border-line rounded-lg px-2.5 py-2" title="PEF terbaik dibagi target prediksi, dalam persentase">
             <p class="text-[12px] text-sub">Capaian <span aria-hidden="true">ⓘ</span></p>
             <p id="pct-value" class="text-sm font-bold text-ink2">—</p>
+            <p class="text-[10px] text-sub2 leading-tight mt-0.5">dari target prediksi</p>
           </div>
         </div>
 
+        <p class="text-[11px] font-bold text-sub uppercase tracking-wider mb-1.5">Zona klinis Anda</p>
         <div id="zone-badge" class="zone zone-menunggu w-full text-center py-3 rounded-xl font-bold text-[13px]">
           Menunggu Data…
         </div>
@@ -1066,12 +1146,70 @@
         </p>
       </div>
 
+      <!-- Panduan zona: penjelasan singkat supaya hasil mudah dipahami -->
+      <div class="bg-card border border-line rounded-2xl shadow-[var(--c-shadow)] p-5">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <h3 class="text-[12px] font-bold text-sub uppercase tracking-widest">Cara Membaca Hasil</h3>
+          <span id="zona-panduan-status" class="text-[11px] font-semibold text-sub">Menunggu data</span>
+        </div>
+
+        <p class="text-[12px] text-sub leading-relaxed mb-3">
+          <span class="font-bold text-ink2">Zona klinis</span> dilihat dari <span class="font-bold text-ink2">persentase capaian</span> terhadap target prediksi pasien — bukan dari angka PEF mentah.
+        </p>
+
+        <div id="legend-klinis" class="flex flex-col gap-1.5">
+          <div id="leg-klinis-hijau" class="legend-item">
+            <span class="legend-dot hijau"></span>
+            <span class="min-w-0"><span class="font-bold">Hijau · Normal</span><br><span class="text-[11px] text-sub">≥80% target — aliran udara baik, lanjutkan pengobatan rutin.</span></span>
+            <span class="legend-penanda">Hasil Anda</span>
+          </div>
+          <div id="leg-klinis-kuning" class="legend-item">
+            <span class="legend-dot kuning"></span>
+            <span class="min-w-0"><span class="font-bold">Kuning · Perlu Perhatian</span><br><span class="text-[11px] text-sub">50–79% target — aliran udara menurun, ulangi pengukuran dan ikuti rencana tindakan.</span></span>
+            <span class="legend-penanda">Hasil Anda</span>
+          </div>
+          <div id="leg-klinis-merah" class="legend-item">
+            <span class="legend-dot merah"></span>
+            <span class="min-w-0"><span class="font-bold">Merah · Risiko Tinggi</span><br><span class="text-[11px] text-sub">&lt;50% target — aliran udara sangat rendah, segera dapatkan bantuan medis.</span></span>
+            <span class="legend-penanda">Hasil Anda</span>
+          </div>
+        </div>
+
+        <div class="mt-3 pt-3 border-t border-line">
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <p class="text-[12px] font-bold text-ink2">Indikator LED Alat</p>
+            <span id="sumber-zona" class="text-[10px] text-sub">Belum ada data</span>
+          </div>
+          <p class="text-[11px] text-sub leading-relaxed mb-2">
+            Berbeda dengan zona klinis, LED alat memakai batas angka tetap: merah &lt;500, kuning 500–799, hijau ≥800 L/min.
+          </p>
+          <div id="legend-alat" class="grid grid-cols-3 gap-1.5">
+            <div id="leg-alat-merah" class="legend-tile legend-item flex-col gap-1">
+              <span class="legend-dot merah"></span>
+              <span class="font-bold text-[11px]">Merah</span>
+              <span class="text-[10px] text-sub">&lt;500 L/min</span>
+            </div>
+            <div id="leg-alat-kuning" class="legend-tile legend-item flex-col gap-1">
+              <span class="legend-dot kuning"></span>
+              <span class="font-bold text-[11px]">Kuning</span>
+              <span class="text-[10px] text-sub">500–799</span>
+            </div>
+            <div id="leg-alat-hijau" class="legend-tile legend-item flex-col gap-1">
+              <span class="legend-dot hijau"></span>
+              <span class="font-bold text-[11px]">Hijau</span>
+              <span class="text-[10px] text-sub">≥800 L/min</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- Progres tiupan -->
       <div class="bg-card border border-line rounded-2xl shadow-[var(--c-shadow)] p-5">
-        <div class="flex items-center justify-between mb-3">
+        <div class="flex items-center justify-between mb-1.5">
           <h3 class="text-[12px] font-bold text-sub uppercase tracking-widest">Progres Tiupan</h3>
           <span id="attempt-label" class="text-[12px] font-bold text-accent">0/3</span>
         </div>
+        <p class="text-[11px] text-sub leading-relaxed mb-3">Tiga tiupan diperlukan agar hasil dapat dianalisis. Yang dipakai adalah tiupan dengan PEF tertinggi.</p>
         <div id="attempt-dots" class="flex items-center justify-center gap-3"></div>
         <button id="btn-simulasi" onclick="simulasiTiupan()" class="hidden w-full mt-3 text-[12px] font-semibold py-2 rounded-lg bg-elev2 hover:bg-elev text-ink2 border border-line transition">
           Simulasi 3 Tiupan (tanpa alat)
@@ -1109,8 +1247,8 @@
                 <th class="py-2 pr-3 font-semibold">Tiupan</th>
                 <th class="py-2 px-3 font-semibold">Waktu</th>
                 <th class="py-2 px-3 font-semibold">PEF</th>
-                <th class="py-2 px-3 font-semibold">% Target</th>
-                <th class="py-2 pl-3 font-semibold">Zona</th>
+                <th class="py-2 px-3 font-semibold">Capaian</th>
+                <th class="py-2 pl-3 font-semibold">Zona Klinis</th>
               </tr>
             </thead>
             <tbody id="tabel-riwayat" class="divide-y divide-line"></tbody>
@@ -1223,6 +1361,9 @@ const state = {
   deviceTimer: null,
   sessionTimer: null,
   sesiSengajaDitutup: false,
+  /* Berubah setiap kali sesi diadopsi / ditutup supaya permintaan lama
+     yang masih terbang tidak bisa menimpa tampilan yang sudah dikosongkan. */
+  generasi: 0,
   busy: false,
   openSections: null,
 };
@@ -1358,6 +1499,7 @@ function sembunyikanLoading() {
 }
 
 function adoptSession(payload) {
+  state.generasi += 1;
   state.sessionId = payload.session.id;
   state.required = payload.attemptsRequired || state.required;
   el('modal-pasien').classList.remove('open');
@@ -1410,9 +1552,13 @@ function startPolling() {
 }
 
 async function refresh() {
-  if (!state.sessionId) return;
+  const sessionId = state.sessionId;
+  const gen = state.generasi;
+  if (!sessionId) return;
   try {
-    render(await api(`/api/session/${state.sessionId}/state`));
+    const payload = await api(`/api/session/${sessionId}/state`);
+    if (gen !== state.generasi || sessionId !== state.sessionId) return;
+    render(payload);
   } catch (err) {
     console.error('poll', err.message);
   }
@@ -1429,8 +1575,11 @@ async function refresh() {
  */
 async function sinkronSesiAktif() {
   if (state.sesiSengajaDitutup || state.busy || judulSebelumPdf) return;
+  const gen = state.generasi;
   try {
     const active = await api('/api/session/active');
+    // Jangan adopsi sesi jika selama request berjalan sesi sengaja ditutup.
+    if (gen !== state.generasi || state.sesiSengajaDitutup || state.busy || judulSebelumPdf) return;
     if (!active || !active.session) return;
     if (active.session.id !== state.sessionId) {
       adoptSession(active);
@@ -1451,22 +1600,11 @@ function zoneClass(key) {
   return { hijau: 'zone-hijau', kuning: 'zone-kuning', merah: 'zone-merah' }[key] || 'zone-menunggu';
 }
 
-/**
- * Zona utama untuk sebuah tiupan.
- *
- * Bila perangkat keras benar-benar mengirim statusnya (sesuai kode Arduino),
- * zona itulah yang dipakai sebagai indikator utama supaya dashboard dan
- * LED alat selalu memberikan penilaian yang sama.
- *
- * Untuk data simulasi atau firmware lama yang tidak mengirim status, zona
- * utama kembali ke klasifikasi relatif terhadap target prediksi pasien -
- * lebih relevan secara klinis, karena ambang 500/800 L/min bersifat umum.
- */
-function zonaUtamaTiupan(a) {
-  if (a.deviceZoneFromDevice && a.deviceZoneKey) {
-    return { key: a.deviceZoneKey, label: a.deviceZone, dariAlat: true };
-  }
-  return { key: a.zoneKey, label: a.zone, dariAlat: false };
+/** "ZONA HIJAU (Normal)" -> "Zona Hijau (Normal)" agar enak dibaca. */
+function labelZonaRamah(label) {
+  return String(label || '')
+    .toLowerCase()
+    .replace(/(^|[\s(])([a-z])/g, (_, depan, huruf) => depan + huruf.toUpperCase());
 }
 
 /* Status ON/OFF mengikuti heartbeat terakhir dari perangkat keras. */
@@ -1475,7 +1613,7 @@ function renderDeviceChip(status) {
   if (!chip) return;
   const online = Boolean(status && status.online);
   chip.className = `chip ${online ? 'device-on' : 'device-off'}`;
-  chip.innerHTML = `<span class="device-dot ${online ? 'live' : ''}"></span>Device: ${online ? 'ON' : 'OFF'}`;
+  chip.innerHTML = `<span class="device-dot ${online ? 'live' : ''}"></span>Perangkat: ${online ? 'ON' : 'OFF'}`;
   chip.setAttribute('aria-label', `Status perangkat: ${online ? 'ON' : 'OFF'}`);
   chip.title = status && status.lastSeenAt
     ? `Terakhir aktif ${fmtWaktuLengkap(status.lastSeenAt)}`
@@ -1511,33 +1649,22 @@ function render(data) {
   }
 
   const badge = el('zone-badge');
-  // Bila perangkat keras mengirim zona (LED alat), dipakai sebagai indikator
-  // utama supaya dashboard dan hardware memberikan penilaian yang sama.
-  // Tanpa status dari perangkat, dipakai klasifikasi relatif ke target.
-  const dariAlat = Boolean(s.deviceZoneFromDevice && s.deviceZoneKey);
-  const zonaUtama = dariAlat ? s.deviceZoneKey : s.zoneKey;
-  badge.className = `zone ${zoneClass(zonaUtama)} w-full text-center py-3 rounded-xl font-bold text-[13px]`;
+  // Badge utama SELALU memakai zona klinis (% terhadap prediksi), karena
+  // itulah bahasa standar spirometri / rencana tindakan asma. LED alat
+  // memakai ambang absolut dan ditampilkan terpisah di bawah.
+  badge.className = `zone ${zoneClass(s.zoneKey)} w-full text-center py-3 rounded-xl font-bold text-[13px]`;
   badge.textContent = s.attemptCount > 0
-    ? (dariAlat ? s.deviceZone : s.zoneLabel)
+    ? labelZonaRamah(s.zoneLabel || 'Menunggu Data...')
     : 'Menunggu Data…';
 
-  // Baris kecil: zona relatif terhadap target pasien (klasifikasi klinis).
+  // Baris kecil: indikator LED alat, dibedakan dari zona klinis di atas.
   const boxRelatif = el('zone-relatif');
   if (boxRelatif) {
-    if (s.attemptCount > 0 && dariAlat && s.deviceZoneKey !== s.zoneKey) {
+    if (s.attemptCount > 0) {
+      const sumberAlat = s.deviceZoneFromDevice ? 'dari alat' : 'dari angka PEF';
       boxRelatif.innerHTML =
-        `Zona alat <span class="font-bold">${s.deviceZone}</span> · ` +
-        ` terhadap target prediksi <span class="font-bold">${s.zoneLabel}</span>`;
-      boxRelatif.classList.remove('hidden');
-    } else if (s.attemptCount > 0 && dariAlat) {
-      boxRelatif.innerHTML = `Sesuai target prediksi: <span class="font-bold">${s.zoneLabel}</span>`;
-      boxRelatif.classList.remove('hidden');
-    } else if (s.attemptCount > 0) {
-      // Tanpa status dari perangkat, ditampilkan nilai ambang LED alat
-      // sebagai informasi tambahan tanpa menggantikan klasifikasi klinis.
-      boxRelatif.innerHTML =
-        `Ambang LED alat (<span class="font-bold">${s.deviceZone || '—'}</span>) · ` +
-        `klasifikasi klinis <span class="font-bold">${s.zoneLabel}</span>`;
+        `LED alat: <span class="font-bold">${escapeHtml(labelZonaRamah(s.deviceZone || '—'))}</span> ` +
+        `(${sumberAlat}) — memakai batas angka, bukan persentase.`;
       boxRelatif.classList.remove('hidden');
     } else {
       boxRelatif.classList.add('hidden');
@@ -1545,6 +1672,7 @@ function render(data) {
   }
 
   renderArtiPef(s);
+  renderLegenda(s);
   renderDots(s.attemptCount);
   renderPatient(s);
   renderTable(data.attempts);
@@ -1563,11 +1691,54 @@ function renderArtiPef(s) {
     return;
   }
   const teks = {
-    hijau: 'Artinya: aliran udara Anda masih dalam batas normal dibanding pasien seusia dan setinggi Anda.',
-    kuning: 'Artinya: aliran udara lebih rendah dari biasanya. Perlu perhatian dan pengukuran ulang.',
-    merah: 'Artinya: aliran udara sangat rendah. Sebaiknya segera dapatkan pemeriksaan medis.',
+    hijau: 'Artinya: aliran udara Anda masih dalam batas normal dibanding pasien seusia dan setinggi Anda. Lanjutkan pengobatan rutin.',
+    kuning: 'Artinya: aliran udara lebih rendah dari biasanya. Ulangi pengukuran dan ikuti rencana tindakan yang telah disepakati dengan dokter.',
+    merah: 'Artinya: aliran udara sangat rendah. Jangan tunda — segera dapatkan bantuan medis.',
   };
-  box.textContent = teks[s.zoneKey] || teks.hijau;
+  const nama = labelZonaRamah(s.zoneLabel || 'Zona klinis');
+  box.textContent = `${nama}. ${teks[s.zoneKey] || teks.hijau}`;
+}
+
+/**
+ * Menyorot baris legenda yang sesuai dengan hasil, supaya warna pada
+ * dashboard langsung punya arti tanpa harus menghafal angka ambang.
+ * Zona klinis dan indikator LED alat sengaja dipisah karena keduanya
+ * memakai dasar perhitungan yang berbeda.
+ */
+function renderLegenda(s) {
+  const adaData = Boolean(s && s.attemptCount > 0);
+  const klinis = adaData ? (s.zoneKey || null) : null;
+  const alat = adaData ? (s.deviceZoneKey || null) : null;
+
+  ['hijau', 'kuning', 'merah'].forEach((key) => {
+    const barisKlinis = el(`leg-klinis-${key}`);
+    if (barisKlinis) {
+      barisKlinis.className = `legend-item ${klinis === key ? `aktif ${zoneClass(key)}` : ''}`.trim();
+      barisKlinis.setAttribute('aria-current', klinis === key ? 'true' : 'false');
+    }
+    const petakAlat = el(`leg-alat-${key}`);
+    if (petakAlat) {
+      petakAlat.className = `legend-tile legend-item flex-col gap-1 ${alat === key ? `aktif ${zoneClass(key)}` : ''}`.trim();
+      petakAlat.setAttribute('aria-current', alat === key ? 'true' : 'false');
+    }
+  });
+
+  const status = el('zona-panduan-status');
+  if (status) {
+    status.textContent = adaData ? `Hasil: ${labelZonaRamah(s.zoneLabel || '—')}` : 'Menunggu data';
+    status.className = adaData
+      ? `text-[11px] font-bold ${s.pct >= 80 ? 'text-emerald-400' : s.pct >= 50 ? 'text-amber-400' : 'text-rose-400'}`
+      : 'text-[11px] font-semibold text-sub';
+  }
+
+  const sumber = el('sumber-zona');
+  if (sumber) {
+    sumber.textContent = !adaData
+      ? 'Belum ada data'
+      : s.deviceZoneFromDevice
+        ? 'Status diterima dari alat'
+        : 'Dihitung dari angka PEF';
+  }
 }
 
 function renderDots(count) {
@@ -1617,19 +1788,18 @@ function renderTable(attempts) {
   }
   tbody.innerHTML = attempts
     .map((a) => {
-      // When the device reports a zone (LED on the tool), that is the primary
-      // indicator. The relative-to-target zone is shown as a secondary badge.
-      const utama = zonaUtamaTiupan(a);
-      const cls = zoneClass(utama.key);
-      const relatif = utama.dariAlat && utama.key !== a.zoneKey
-        ? `<span class="zone ${zoneClass(a.zoneKey)} px-1.5 py-0.5 rounded text-[10px] font-bold ml-1">${a.zone}</span>`
+      // Kolom "Zona Klinis" memakai % terhadap prediksi. LED alat hanya
+      // ditambahkan sebagai catatan kecil bila berbeda.
+      const cls = zoneClass(a.zoneKey);
+      const led = a.deviceZoneKey && a.deviceZoneKey !== a.zoneKey
+        ? `<span class="zone ${zoneClass(a.deviceZoneKey)} px-1.5 py-0.5 rounded text-[10px] font-bold ml-1" title="Indikator LED alat">LED ${escapeHtml(labelZonaRamah(a.deviceZone))}</span>`
         : '';
       return `<tr class="hover:bg-elev transition-colors">
         <td class="py-2.5 pr-3 font-bold text-ink2">#${a.attemptNo}</td>
         <td class="py-2.5 px-3 font-mono text-[12px] text-sub">${fmtTime(a.at)}</td>
         <td class="py-2.5 px-3 font-bold text-ink">${a.pressure} <span class="text-[12px] font-normal text-sub">L/min</span></td>
         <td class="py-2.5 px-3 font-semibold ${a.pct >= 80 ? 'text-emerald-400' : a.pct >= 50 ? 'text-amber-400' : 'text-rose-400'}">${a.pct}%</td>
-        <td class="py-2.5 pl-3"><span class="zone ${cls} px-2 py-0.5 rounded-md text-[12px] font-bold">${utama.label}</span>${relatif}</td>
+        <td class="py-2.5 pl-3"><span class="zone ${cls} px-2 py-0.5 rounded-md text-[12px] font-bold">${escapeHtml(labelZonaRamah(a.zone))}</span>${led}</td>
       </tr>`;
     })
     .join('');
@@ -1738,13 +1908,12 @@ function initChart() {
 }
 
 /**
- * Warna titik sesuai zona utama tiap tiupan.
- * Bila perangkat mengirim statusnya, warna mengikuti LED alat; untuk data
- * simulasi, warna mengikuti klasifikasi relatif terhadap target pasien.
+ * Warna titik grafik mengikuti zona klinis (persentase terhadap prediksi),
+ * supaya warnanya konsisten dengan badge, legenda, dan tabel.
  */
 function warnaTitikZona(attempts) {
   return attempts.map((a) => {
-    const key = zonaUtamaTiupan(a).key;
+    const key = a.zoneKey;
     if (key === 'merah') return '#FB7185';
     if (key === 'kuning') return '#FBBF24';
     if (key === 'hijau') return '#34D399';
@@ -1965,6 +2134,36 @@ function renderRingkasCetak(data) {
        </div>`
     : '';
 
+  // Tabel hasil pengujian: satu baris per tiupan.
+  const attempts = Array.isArray(data.attempts) ? data.attempts : [];
+  const barisTabel = attempts.length
+    ? attempts.map((a) => {
+        return `<tr>
+          <td class="tengah">${aman(a.attemptNo)}</td>
+          <td class="tengah">${aman(fmtTime(a.at))}</td>
+          <td class="angka">${aman(a.pressure)}</td>
+          <td class="angka">${aman(a.pct)}%</td>
+          <td class="tengah">${aman(labelZonaRamah(a.zone || '—'))}</td>
+        </tr>`;
+      }).join('')
+    : '<tr><td colspan="5" class="tengah">Belum ada data tiupan.</td></tr>';
+  const tabelHasil = `
+    <div class="rc-seksi">
+      <h4>Hasil Pengujian</h4>
+      <table class="rc-tabel">
+        <thead>
+          <tr>
+            <th style="width:12%">Tiupan</th>
+            <th style="width:22%">Waktu</th>
+            <th style="width:22%">PEF (L/min)</th>
+            <th style="width:18%">Capaian</th>
+            <th style="width:26%">Zona Klinis</th>
+          </tr>
+        </thead>
+        <tbody>${barisTabel}</tbody>
+      </table>
+    </div>`;
+
   box.innerHTML = `
     <p class="rc-judul">Hasil Pemeriksaan</p>
 
@@ -1985,6 +2184,8 @@ function renderRingkasCetak(data) {
         ${d.referral && d.referral.needed ? '<span class="rc-chip">Perlu rujukan</span>' : ''}
       </div>
     </div>
+
+    ${tabelHasil}
 
     <div class="rc-2kol">
       <div>
@@ -2333,24 +2534,48 @@ async function resetSesi() {
 
 async function akhiriSesi() {
   if (!state.sessionId) return;
-  if (!confirm('Akhiri sesi ini? Data akan ditutup dan Anda diminta membuat sesi pasien baru.')) return;
+  if (!confirm('Akhiri sesi ini? Semua data dihapus dan Anda diminta membuat sesi pasien baru.')) return;
+  // Batalkan polling yang sedang terbang sebelum membersihkan tampilan.
+  state.generasi += 1;
   try {
+    // Tutup sesi, lalu kosongkan datanya seperti tombol Reset Data.
     await api(`/api/session/${state.sessionId}/complete`, { method: 'POST' });
-    state.sessionId = null;
-    state.sesiSengajaDitutup = true;
-    if (state.timer) clearInterval(state.timer);
+    await api(`/api/session/${state.sessionId}/reset`, { method: 'POST' });
 
+    state.sessionId = null;
+    state.data = null;
+    state.openSections = null;
+    state.sesiSengajaDitutup = true;
+    if (state.timer) { clearInterval(state.timer); state.timer = null; }
+
+    // Kosongkan seluruh tampilan.
     el('pef-value').textContent = '0';
     el('target-value').textContent = '—';
     el('pct-value').textContent = '—';
     el('patient-info').innerHTML = '<span class="text-sub">Belum ada sesi.</span>';
-    el('tabel-riwayat').innerHTML = '';
-    el('diagnosa-body').innerHTML = '<div class="border border-dashed border-line rounded-xl p-6 text-center text-xs text-sub">Sesi selesai.</div>';
+    el('tabel-riwayat').innerHTML = '<tr><td colspan="5" class="text-center py-5 text-sub2">Belum ada data pada sesi ini.</td></tr>';
+    el('diagnosa-body').innerHTML = '';
+    el('chart-target-info').textContent = 'Menunggu data tiupan — garis putus-putus menunjukkan target prediksi.';
+    const relatif = el('zone-relatif');
+    if (relatif) { relatif.classList.add('hidden'); relatif.textContent = ''; }
+
     const badge = el('zone-badge');
     badge.className = 'zone zone-menunggu w-full text-center py-3 rounded-xl font-bold text-[13px]';
     badge.textContent = 'Menunggu Data…';
+    renderLegenda(null);
+    renderArtiPef({ attemptCount: 0 });
     renderDots(0);
     if (chart) { chart.data.labels = []; chart.data.datasets.forEach((d) => (d.data = [])); chart.update(); }
+
+    // Kop, kaki, dan ringkasan cetak ikut dikosongkan.
+    ['kop-laporan', 'kaki-laporan', 'ringkas-cetak'].forEach((id) => {
+      const node = el(id);
+      if (node) node.innerHTML = '';
+    });
+    setTombolPdf(false);
+    el('btn-cetak').classList.add('hidden');
+    el('btn-ulang-diagnosa').classList.add('hidden');
+
     bukaModal();
   } catch (err) { alert('Gagal mengakhiri sesi: ' + err.message); }
 }

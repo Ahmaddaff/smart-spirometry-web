@@ -10,7 +10,7 @@ Dashboard web untuk sistem IoT spirometer (ESP8266) dengan **diagnosa otomatis b
 |---|---|
 | **Multi-pasien** | Setiap sesi terikat ke satu pasien (nama, usia, gender, tinggi, berat). Tidak lagi memakai `patient_id = 1` global. |
 | **Diagnosa AI otomatis** | Setelah `ATTEMPTS_REQUIRED` tiupan (default **3**), diagnosa langsung dijalankan dan tampil di dashboard tanpa klik apa pun. |
-| **Dua sumber zona** | **Indikator utama** = zona yang dikirim alat (menyamakan dengan LED, ambang 500/800 L/min). **Klasifikasi klinis** = zona relatif terhadap % PEF terhadap target prediksi pasien. Keduanya ditampilkan berdampingan. |
+| **Dua sumber zona, jelas dibedakan** | **Zona klinis** (badge utama, tabel, dan grafik) = % PEF terhadap target prediksi pasien — hijau ≥80%, kuning 50–79%, merah <50%. **LED alat** = ambang absolut firmware (hijau ≥800, kuning 500–799, merah <500 L/min), ditampilkan terpisah di legenda "Indikator LED Alat". |
 | **Pemisahan tiupan otomatis** | Satu tiupan dipisahkan dari tiupan berikutnya berdasarkan jeda waktu **atau** saat tekanan turun kembali ke baseline. Aman untuk alat yang mengirim 1 nilai per tiupan maupun yang streaming. Payload berstatus `status` (dari firmware ESP8266) selalu dihitung sebagai tiupan baru. |
 | **Dua driver database** | `memory` (langsung jalan, tanpa setup) dan `mysql` (Aiven/XAMPP) dengan migrasi otomatis. |
 | **Fallback tanpa API key** | Jika AI tidak tersedia, sistem tetap memberi diagnosa berbasis aturan persentase PEF. |
@@ -190,14 +190,13 @@ Server dan dashboard mengikuti kontrak tersebut:
 | Aspek | Perilaku |
 |---|---|
 | Pengelompokan tiupan | Payload yang membawa `status` **selalu** dihitung sebagai tiupan baru, jadi grafik berisi tepat sejumlah tiupan nyata (tidak digabung). |
-| Indikator utama | `status` dari perangkat menjadi **indikator utama** di kartu PEF, badge, dan warna titik grafik — sama persis dengan LED alat. |
-| Klasifikasi klinis | Zona relatif terhadap target prediksi pasien tetap tersedia sebagai baris kedua di bawah badge utama. |
+| Zona klinis (utama) | Badge "Zona Klinis Anda", tabel, dan warna titik grafik selalu memakai persentase terhadap target prediksi pasien. Ini bahasa standar spirometri / rencana tindakan asma. |
+| LED alat | `status` dari perangkat (atau ambang absolut bila tidak dikirim) ditampilkan terpisah di legenda "Indikator LED Alat" dan baris "LED alat: …", tanpa menggantikan penilaian klinis. |
 | Threshold absolut | `500` L/min (Zona Merah) dan `800` L/min (Zona Kuning) di `src/spirometry.js` **harus sama** dengan konstanta di sketch Arduino. |
 
-Bila perangkat tidak mengirim `status` (simulator atau firmware lama), zona utama
-kembali ke klasifikasi relatif terhadap target pasien, dan ambang LED alat ditampilkan
-sebagai informasi tambahan — supaya data simulasi tidak salah dibaca sebagai kondisi
-klinis yang serius.
+Bila perangkat tidak mengirim `status` (simulator atau firmware lama), LED alat
+dihitung dari angka PEF memakai ambang yang sama dengan firmware. Zona klinis tetap
+berbasis persentase, supaya data simulasi tidak salah dibaca sebagai kondisi klinis.
 
 Toleransi timestamp: firmware mengirim tiupan sesaat setelah selesai meniup; server
 menghitung jeda antar tiupan memakai `ATTEMPT_GAP_SECONDS` (default 6 detik) sebagai
@@ -480,7 +479,12 @@ mengharuskan pembaca menelusuri seluruh teks:
    Tombol **Buka semua / Tutup semua** tersedia di kanan atas.
 
 Kartu PEF juga menampilkan kalimat awam yang berubah menurut zona
-("Artinya: …"), supaya angka tidak perlu diterjemahkan sendiri.
+("Artinya: …"), supaya angka tidak perlu diterjemahkan sendiri. Di bawahnya,
+kartu **Cara Membaca Hasil** menyorot zona yang sedang aktif dan memberi arti
+singkat untuk hijau / kuning / merah. Tombol di header kini punya keterangan
+singkat saat diarahkan (tooltip), dan "Reset Data" dibedakan jelas dari
+"Akhiri Sesi". Bila layanan AI gagal, ringkasan memakai kalimat ramah pengguna;
+detail teknis provider tetap tersimpan di seksi *Catatan Teknis & Batasan*.
 
 Tombol **Cetak Laporan** memanggil `window.print()`. Sebelum mencetak, semua
 seksi dibuka otomatis dan palet dipaksa ke warna ramah printer; setelah selesai,
@@ -503,8 +507,8 @@ Contoh keluaran: `variabilitas 20,7% · 2 terbaik 8,6% · tren meningkat · ATS 
 
 ### Catatan klinis penting
 
-- Ada **dua zona** yang ditampilkan. Zona utama diambil dari `status` yang dikirim alat dan mencerminkan ambang absolut firmware (hijau ≥800, kuning 500-799, merah <500 L/min) — ini meniru lampu LED alat, **bukan** penilaian klinis. Zona relatif terhadap target prediksi pasien (hijau ≥80%, kuning 50-79%, merah <50%) adalah klasifikasi klinis dan selalu ditampilkan sebagai baris kedua. Kedua zona **tidak** menyebut pola obstruktif/restriktif — penentuan pola ada di `interpretation.pattern` dan tetap bersifat dugaan karena FEV1/FVC tidak diukur.
-- Ambang zona absolut (500/800 L/min) berasal dari firmware dan bersifat **umum**; ia tidak memperhitungkan tinggi badan, usia, atau jenis kelamin. Untuk penilaian per-pasien, selalu bandingkan dengan zona relatif terhadap target.
+- Ada **dua zona** yang ditampilkan dan sengaja dibedakan. **Zona klinis** (hijau ≥80%, kuning 50–79%, merah <50% dari target prediksi) menjadi badge utama, warna tabel, dan warna titik grafik. **LED alat** (hijau ≥800, kuning 500–799, merah <500 L/min) hanya menjadi catatan terpisah karena mencerminkan ambang absolut firmware, **bukan** penilaian klinis per pasien. Keduanya **tidak** menyebut pola obstruktif/restriktif — penentuan pola ada di `interpretation.pattern` dan tetap bersifat dugaan karena FEV1/FVC tidak diukur.
+- Ambang zona absolut (500/800 L/min) berasal dari firmware dan bersifat **umum**; ia tidak memperhitungkan tinggi badan, usia, atau jenis kelamin. Untuk penilaian per-pasien, selalu pakai zona klinis terhadap target prediksi.
 - Prompt secara eksplisit melarang AI menegakkan diagnosis pasti dan meresepkan obat.
 
 ---

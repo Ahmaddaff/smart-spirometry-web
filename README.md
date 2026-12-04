@@ -420,7 +420,7 @@ Tidak perlu kartu kredit untuk free tier. Perlu diingat: pada free tier, Google 
 
 Aplikasi memakai `gemini-3.8-flash` dengan `reasoning_effort: low`. Model lama `gemini-2.5-flash` kini ditolak untuk akun baru dengan pesan 404 *“no longer available to new users”* — jangan dipakai. Bila `gemini-3.8-flash` sedang 503 karena high demand, sistem otomatis lanjut ke mode aturan sampai permintaan berikutnya.
 
-Urutan fallback bisa diubah lewat `AI_FALLBACKS`, misalnya `gemini,minimax-nim`. Provider tanpa API key otomatis dilewati. Bila semua gagal, sistem jatuh ke `mode: rule` dengan catatan error di laporan. Tokenator bisa dipakai dengan `AI_FALLBACKS=tokenator,gemini` + `TOKENATOR_API_KEY`.
+Urutan fallback bisa diubah lewat `AI_FALLBACKS`. Saat ini produksi memakai `glm,minimax-nim`: bila endpoint Z.AI (utama) lambat/timeout, sistem mencoba endpoint BigModel dengan kunci `ZAI_API_KEY` yang sama, lalu MiniMax NIM. Gemini sempat sering 503 *high demand* sehingga dikeluarkan dari rantai aktif. Provider tanpa API key otomatis dilewati. Bila semua gagal, sistem jatuh ke `mode: rule` dengan catatan error di laporan. Tokenator bisa dipakai dengan `AI_FALLBACKS=tokenator,glm` + `TOKENATOR_API_KEY`.
 
 Pantau status koneksi lewat:
 

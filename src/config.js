@@ -41,7 +41,7 @@ const PROVIDER_PRESETS = {
     label: 'GLM via BigModel (Tiongkok)',
     baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
     model: 'glm-4.5-flash',
-    keyVars: ['GLM_API_KEY', 'ZHIPU_API_KEY', 'AI_API_KEY'],
+    keyVars: ['GLM_API_KEY', 'ZHIPU_API_KEY', 'ZAI_API_KEY', 'AI_API_KEY'],
   },
   gemini: {
     label: 'Google Gemini',

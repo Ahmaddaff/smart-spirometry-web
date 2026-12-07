@@ -750,17 +750,17 @@
   }
   .tmpl-kontak a { color: inherit; text-decoration: none; }
 
-  /* Header utama memakai sistem navigasi yang sama dengan website about-us
-     BreatheSync: bar penuh, logo kiri, tautan seksi tengah, aksi kanan. */
+  /* Header utama memakai mekanisme navigasi website about-us BreatheSync:
+     bar penuh, latar kaca buram, identitas kiri, aksi kanan. */
   .app-header {
     position: sticky;
     top: 0;
     z-index: 50;
     width: 100%;
-    background: color-mix(in srgb, var(--c-app) 90%, transparent);
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
-    border-bottom: 1px solid var(--c-line);
+    background: color-mix(in srgb, var(--c-app) 78%, transparent);
+    -webkit-backdrop-filter: blur(16px) saturate(140%);
+    backdrop-filter: blur(16px) saturate(140%);
+    border-bottom: 1px solid color-mix(in srgb, var(--c-line) 75%, transparent);
     transition: box-shadow .3s ease, border-color .3s ease, background-color .3s ease;
   }
   .app-header.menempel {
@@ -779,21 +779,19 @@
     gap: 1rem;
     padding: .7rem 1.25rem;
   }
-  .app-nav-links a {
-    padding: .35rem .6rem;
-    border-radius: .5rem;
-    color: var(--c-sub);
-    font-weight: 500;
-    transition: color .18s ease, background-color .18s ease;
-  }
-  .app-nav-links a:hover {
-    color: var(--c-accent);
-    background: var(--c-accent-soft);
-  }
-  .app-nav-links a:focus-visible,
+  /* Ruang kosong di tengah sengaja disisakan supaya tata letak nav
+     tetap seimbang tanpa memuat tautan seksi. */
+  .app-nav-spacer { flex: 1 1 auto; }
   .app-nav-btn:focus-visible {
     outline: 2px solid var(--c-accent);
     outline-offset: 2px;
+  }
+  .app-nav-judul {
+    font-size: clamp(19px, 2.1vw, 25px);
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -.02em;
+    white-space: nowrap;
   }
   /* Tombol mengikuti bahasa visual about-us: abu-border untuk sekunder,
      hijau padat untuk aksi utama. */
@@ -827,17 +825,10 @@
   .app-nav-btn.peringatan:hover { color: #FCD34D; border-color: rgba(251,191,36,.6); }
   html.light .app-nav-btn.bahaya { color: #BE123C; }
   html.light .app-nav-btn.peringatan { color: #92400E; }
-  .logo-theme { display: block; height: 2rem; width: auto; }
-  html:not(.light) .logo-theme { filter: brightness(0) invert(1); }
-  html.light .logo-theme { filter: none; }
-
   /* Anchor tidak tertutup nav saat lompat lewat #hash */
   #ringkasan, #grafik, #riwayat, #diagnosa, #kontak { scroll-margin-top: 90px; }
   @media (min-width: 1024px) {
     .app-nav-inner { padding-left: 2rem; padding-right: 2rem; }
-  }
-  @media (max-width: 1023px) {
-    .app-nav-links { display: none !important; }
   }
   .footer-bs {
     position: relative;
@@ -1374,20 +1365,15 @@
 </div>
 
 <!-- ══════════════ APLIKASI ══════════════ -->
-  <!-- Header: sistem navigasi identik dengan website about-us BreatheSync -->
+  <!-- Header: mekanisme nav about-us (bar penuh + latar kaca buram) dengan
+       identitas "Smart Spirometry" seperti tampilan awal dashboard. -->
   <nav class="no-print app-header" aria-label="Navigasi utama dashboard">
     <div class="app-nav-inner">
-      <a href="#utama" class="flex items-center gap-3 shrink-0" aria-label="BreatheSync — beranda dashboard">
-        <span class="logo-theme"><img src="/breathesync-logo-wide.png" alt="BreatheSync" class="h-8 w-auto"></span>
+      <a href="#utama" class="flex items-center shrink-0" aria-label="Smart Spirometry — beranda dashboard">
+        <h1 class="app-nav-judul bg-gradient-to-r from-accent to-accent2 bg-clip-text text-transparent">Smart Spirometry</h1>
       </a>
 
-      <div class="app-nav-links hidden items-center gap-1 text-sm font-medium lg:flex">
-        <a href="#ringkasan">Ringkasan</a>
-        <a href="#grafik">Grafik</a>
-        <a href="#riwayat">Riwayat</a>
-        <a href="#diagnosa">Diagnosa AI</a>
-        <a href="#kontak">Kontak</a>
-      </div>
+      <div class="app-nav-spacer" aria-hidden="true"></div>
 
       <div class="flex items-center gap-2">
         <span id="pill-device" class="chip device-off hidden sm:inline-flex" aria-label="Status perangkat: OFF"><span class="device-dot"></span>Perangkat: OFF</span>
@@ -1406,12 +1392,7 @@
 
     <div id="mobile-menu" class="hidden border-t border-line bg-app px-5 py-4 lg:hidden">
       <div class="mx-auto flex max-w-7xl flex-col gap-1 text-sm font-medium">
-        <a href="#ringkasan" class="rounded-lg px-3 py-2 hover:bg-elev hover:text-accent">Ringkasan</a>
-        <a href="#grafik" class="rounded-lg px-3 py-2 hover:bg-elev hover:text-accent">Grafik</a>
-        <a href="#riwayat" class="rounded-lg px-3 py-2 hover:bg-elev hover:text-accent">Riwayat</a>
-        <a href="#diagnosa" class="rounded-lg px-3 py-2 hover:bg-elev hover:text-accent">Diagnosa AI</a>
-        <a href="#kontak" class="rounded-lg px-3 py-2 hover:bg-elev hover:text-accent">Kontak</a>
-        <div class="mt-2 grid grid-cols-2 gap-2 sm:hidden">
+        <div class="grid grid-cols-2 gap-2">
           <span id="pill-device-mobile" class="chip device-off justify-center" aria-label="Status perangkat: OFF"><span class="device-dot"></span>Perangkat: OFF</span>
           <button onclick="resetSesi()" class="app-nav-btn bahaya justify-center">Reset Data</button>
           <button onclick="akhiriSesi()" class="app-nav-btn peringatan justify-center">Akhiri Sesi</button>
@@ -1772,10 +1753,6 @@ function perbaruiHeader() {
 
 window.addEventListener('scroll', perbaruiHeader, { passive: true });
 window.addEventListener('load', perbaruiHeader);
-
-document.querySelectorAll('#mobile-menu a[href^="#"]').forEach((tautan) => {
-  tautan.addEventListener('click', () => toggleMenu(false));
-});
 
 /** Preferensi tersimpan, atau ikuti setelan sistem bila belum pernah memilih. */
 function temaAwal() {

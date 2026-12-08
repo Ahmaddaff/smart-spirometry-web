@@ -1076,7 +1076,7 @@
   }
 </style>
 <script>
-  // Terapkan tema sebelum body dirender agar loading screen tidak berkedip terang.
+  // Terapkan tema sebelum body dirender agar tidak terjadi kedipan terang.
   (function () {
     var tema = null;
     try { tema = localStorage.getItem('spirometry-tema'); } catch (e) {}
@@ -1084,6 +1084,12 @@
       tema = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
     }
     document.documentElement.classList.toggle('light', tema === 'light');
+
+    // Refresh selalu membuka dashboard dari bagian paling atas.
+    if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+    window.scrollTo(0, 0);
+    window.addEventListener('load', function () { window.scrollTo(0, 0); });
   })();
 </script>
 </head>

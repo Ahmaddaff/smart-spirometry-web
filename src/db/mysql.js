@@ -84,6 +84,12 @@ async function init() {
       pressure FLOAT NOT NULL,
       zone_status VARCHAR(20) NULL,
       attempt_no INT NOT NULL DEFAULT 1,
+      fvc FLOAT NULL,
+      fev1 FLOAT NULL,
+      fev1_fvc_ratio FLOAT NULL,
+      duration_ms INT NULL,
+      curve_json LONGTEXT NULL,
+      phase VARCHAR(10) DEFAULT 'pre',
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       INDEX idx_session (session_id),
       INDEX idx_created (created_at)
@@ -127,6 +133,15 @@ async function init() {
   await ensureColumn('sessions', 'diagnosis_started_at', 'diagnosis_started_at TIMESTAMP NULL');
   // Data spirometri klinis opsional (FVC/FEV1/bronkodilator/kurva).
   await ensureColumn('sessions', 'clinical_json', 'clinical_json TEXT NULL');
+  // Data spirometri yang diukur firmware (FVC/FEV1/rasio/kurva).
+  // Database lama otomatis mendapat kolom ini tanpa kehilangan data.
+  await ensureColumn('test_logs', 'fvc', 'fvc FLOAT NULL');
+  await ensureColumn('test_logs', 'fev1', 'fev1 FLOAT NULL');
+  await ensureColumn('test_logs', 'fev1_fvc_ratio', 'fev1_fvc_ratio FLOAT NULL');
+  await ensureColumn('test_logs', 'duration_ms', 'duration_ms INT NULL');
+  await ensureColumn('test_logs', 'curve_json', 'curve_json LONGTEXT NULL');
+  await ensureColumn('test_logs', 'phase', "phase VARCHAR(10) DEFAULT 'pre'");
+  await ensureColumn('sessions', 'blow_phase', "blow_phase VARCHAR(10) DEFAULT 'pre'");
 
   return { driver: 'mysql' };
 }
@@ -175,8 +190,8 @@ async function createSession({ patient, deviceId, targetPef, clinical }) {
 
   const [sess] = await pool.query(
     `INSERT INTO sessions
-       (patient_id, device_id, target_pef, status, diagnosis_status, clinical_json)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+       (patient_id, device_id, target_pef, status, diagnosis_status, clinical_json, blow_phase)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
     [
       patientId,
       deviceId,
@@ -184,6 +199,7 @@ async function createSession({ patient, deviceId, targetPef, clinical }) {
       'active',
       'idle',
       clinical ? JSON.stringify(clinical) : null,
+      'pre',
     ]
   );
 
@@ -217,7 +233,7 @@ async function getActiveSession(deviceId) {
   return fallback[0] || null;
 }
 
-async function addSample({ sessionId, deviceId, pressure, deviceZone, gapSeconds, forceNewAttempt }) {
+async function addSample({ sessionId, deviceId, pressure, deviceZone, gapSeconds, forceNewAttempt, spirometry }) {
   const [sessionRows] = await pool.query(
     'SELECT id, status, device_id, patient_id FROM sessions WHERE id = ? LIMIT 1',
     [sessionId]
@@ -252,9 +268,12 @@ async function addSample({ sessionId, deviceId, pressure, deviceZone, gapSeconds
   const startNew = !last || forceNewAttempt || gapExceeded || returnedToBaseline;
   const attemptNo = startNew ? (last ? last.attempt_no + 1 : 1) : last.attempt_no;
 
+  const spiro = spirometry || {};
   await pool.query(
-    `INSERT INTO test_logs (session_id, patient_id, device_id, pressure, zone_status, attempt_no)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO test_logs
+       (session_id, patient_id, device_id, pressure, zone_status, attempt_no,
+        fvc, fev1, fev1_fvc_ratio, duration_ms, curve_json, phase)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       sessionId,
       session.patient_id,
@@ -263,6 +282,12 @@ async function addSample({ sessionId, deviceId, pressure, deviceZone, gapSeconds
       // Tabel lama v1 memakai NOT NULL pada zone_status -> pakai string kosong
       deviceZone || '',
       attemptNo,
+      spiro.fvc ?? null,
+      spiro.fev1 ?? null,
+      spiro.fev1FvcRatio ?? null,
+      spiro.durationMs ?? null,
+      spiro.samples && spiro.samples.length ? JSON.stringify(spiro.samples) : null,
+      spiro.phase || 'pre',
     ]
   );
 
@@ -310,7 +335,8 @@ async function getSessionState(id) {
   if (!session) return null;
 
   const [logs] = await pool.query(
-    `SELECT attempt_no, pressure, zone_status, created_at
+    `SELECT attempt_no, pressure, zone_status, created_at,
+            fvc, fev1, fev1_fvc_ratio, duration_ms, curve_json, phase
        FROM test_logs WHERE session_id = ?
       ORDER BY attempt_no ASC, pressure DESC`,
     [id]
@@ -329,6 +355,10 @@ async function getSessionState(id) {
     // tidak mengirim status, zona diturunkan dari ambang absolut yang sama
     // dengan firmware.
     const dev = resolveDeviceZone(log.zone_status, log.pressure);
+    let samples = null;
+    if (log.curve_json) {
+      try { samples = JSON.parse(log.curve_json); } catch { samples = null; }
+    }
     return {
       attemptNo: log.attempt_no,
       pressure: Number(log.pressure),
@@ -339,6 +369,13 @@ async function getSessionState(id) {
       deviceZoneKey: dev.key,
       deviceZoneFromDevice: dev.fromDevice,
       at: log.created_at,
+      // Spirometri dari firmware (bisa null pada firmware lama).
+      fvc: log.fvc == null ? null : Number(log.fvc),
+      fev1: log.fev1 == null ? null : Number(log.fev1),
+      fev1FvcRatio: log.fev1_fvc_ratio == null ? null : Number(log.fev1_fvc_ratio),
+      durationMs: log.duration_ms == null ? null : Number(log.duration_ms),
+      phase: log.phase || 'pre',
+      samples,
     };
   });
 
@@ -380,6 +417,7 @@ async function getSessionState(id) {
       deviceZoneKey,
       deviceZoneFromDevice: bestAttempt ? bestAttempt.deviceZoneFromDevice : false,
       attemptCount: Number(session.attempt_count),
+      blowPhase: session.blow_phase === 'post' ? 'post' : 'pre',
       clinical: session.clinical_json
         ? (() => { try { return JSON.parse(session.clinical_json); } catch { return null; } })()
         : null,
@@ -453,6 +491,14 @@ async function saveDiagnosis(sessionId, diagnosis) {
   );
 }
 
+async function setBlowPhase(sessionId, phase) {
+  await pool.query('UPDATE sessions SET blow_phase = ? WHERE id = ?', [
+    phase === 'post' ? 'post' : 'pre',
+    sessionId,
+  ]);
+  return getSessionRow(sessionId);
+}
+
 async function completeSession(sessionId) {
   await pool.query(
     `UPDATE sessions SET status = 'completed', completed_at = NOW() WHERE id = ? AND status = 'active'`,
@@ -498,6 +544,7 @@ module.exports = {
   claimDiagnosis,
   setDiagnosisStatus,
   saveDiagnosis,
+  setBlowPhase,
   completeSession,
   resetSession,
   listSessions,

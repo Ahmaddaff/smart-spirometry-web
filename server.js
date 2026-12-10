@@ -136,9 +136,144 @@ function normalizeClinical(body) {
   return adaNilai ? hasil : null;
 }
 
+/**
+ * Data spirometri yang dikirim langsung oleh firmware ESP8266.
+ * Firmware mengirim { fvc, fev1, fev1_fvc_ratio, duration_ms,
+ *   samples: [{ t, f, v }] } dengan t dalam ms, f dalam L/detik, v dalam L.
+ * Kunci alternatif (camelCase / flow / volume) juga diterima supaya
+ * simulator dan firmware revisi lama tetap kompatibel.
+ *
+ * Nilai 0 diperlakukan sebagai "tidak terukur", bukan FVC 0 liter.
+ */
+function normalizeSpirometry(body) {
+  const b = body && typeof body === 'object' ? body : {};
+
+  const angka = (v, min, max) => {
+    if (v === '' || v == null) return null;
+    const n = Number(v);
+    if (!Number.isFinite(n) || n <= 0 || n < min || n > max) return null;
+    return Math.round(n * 1000) / 1000;
+  };
+
+  const fvc = angka(b.fvc ?? b.fvcL, 0.2, 10);
+  const fev1 = angka(b.fev1, 0.2, 10);
+  let fev1FvcRatio = angka(b.fev1_fvc_ratio ?? b.fev1FvcRatio, 0.1, 1.2);
+  if (fev1FvcRatio == null && fvc != null && fev1 != null) {
+    fev1FvcRatio = Math.round((fev1 / fvc) * 1000) / 1000;
+  }
+
+  let durationMs = null;
+  const rawDuration = b.duration_ms ?? b.durationMs;
+  if (rawDuration !== '' && rawDuration != null) {
+    const d = Number(rawDuration);
+    if (Number.isFinite(d) && d >= 0 && d <= 60000) durationMs = Math.round(d);
+  }
+
+  const phaseValue = String(b.phase ?? 'pre').toLowerCase();
+  const phase = phaseValue === 'post' || phaseValue === 'sesudah' ? 'post' : 'pre';
+
+  let samples = null;
+  if (Array.isArray(b.samples) && b.samples.length) {
+    const maks = 120;
+    samples = b.samples.slice(0, maks).map((s) => {
+      const t = Number(s && (s.t ?? s.time));
+      const f = Number(s && (s.f ?? s.flow));
+      const v = Number(s && (s.v ?? s.volume));
+      if (![t, f, v].every(Number.isFinite) || t < 0 || v < 0) return null;
+      return {
+        t: Math.round(t),
+        f: Math.round(f * 100) / 100,
+        v: Math.round(v * 1000) / 1000,
+      };
+    }).filter(Boolean);
+    if (!samples.length) samples = null;
+  }
+
+  const ada = fvc != null || fev1 != null || Boolean(samples);
+  return ada ? { fvc, fev1, fev1FvcRatio, durationMs, phase, samples } : null;
+}
+
 // ------------------------------------------------------------------
 // Diagnosa otomatis
 // ------------------------------------------------------------------
+
+/**
+ * Bangun data klinis dari tiupan yang dikirim firmware.
+ *
+ * Aturan ATS/ERS: FVC terbesar dan FEV1 terbesar diambil dari manuver
+ * yang berbeda bila memang berbeda; rasio dihitung dari kedua nilai itu.
+ * Kurva dianggap ada bila minimal 3 tiupan mengirim sampel.
+ * Fase "post" hanya ada bila petugas/alat menandai tiupan sesudah
+ * bronkodilator — reversibilitas tidak bisa ditebak dari urutan biasa.
+ */
+function deviceClinicalFromAttempts(state) {
+  const attempts = (state && state.attempts) || [];
+  const valid = attempts.filter(
+    (a) => Number(a.fvc) > 0 && Number(a.fev1) > 0
+  );
+  if (!valid.length) return null;
+
+  const terbaik = (field, arr) => arr.reduce((best, a) => (a[field] > best[field] ? a : best), arr[0]);
+  const bestFvc = terbaik('fvc', valid);
+  const bestFev1 = terbaik('fev1', valid);
+  const ratio =
+    bestFev1.fev1FvcRatio || bestFvc.fev1FvcRatio ||
+    Math.round((bestFev1.fev1 / bestFvc.fvc) * 1000) / 1000;
+
+  const berkurva = valid.filter((a) => Array.isArray(a.samples) && a.samples.length >= 2);
+  const layak = valid.filter((a) => Number(a.durationMs) >= 1000);
+  const pre = valid.filter((a) => a.phase !== 'post');
+  const post = valid.filter((a) => a.phase === 'post');
+
+  const bronchodilator = { performed: false };
+  if (post.length && pre.length) {
+    bronchodilator.performed = true;
+    bronchodilator.preFev1 = terbaik('fev1', pre).fev1;
+    bronchodilator.postFev1 = terbaik('fev1', post).fev1;
+    const preFvc = pre.filter((a) => Number(a.fvc) > 0);
+    const postFvc = post.filter((a) => Number(a.fvc) > 0);
+    if (preFvc.length && postFvc.length) {
+      bronchodilator.preFvc = terbaik('fvc', preFvc).fvc;
+      bronchodilator.postFvc = terbaik('fvc', postFvc).fvc;
+    }
+  }
+
+  return {
+    fvc: bestFvc.fvc,
+    fev1: bestFev1.fev1,
+    fev1FvcRatio: ratio,
+    ethnicity: 'SEAsia',
+    acceptableBlows: layak.length,
+    volumeTimeCurve: berkurva.length >= 3,
+    flowVolumeLoop: berkurva.length >= 3,
+    curveNote: berkurva.length
+      ? `${berkurva.length} tiupan alat mengirim kurva (total ${berkurva.reduce((n, a) => n + a.samples.length, 0)} titik). Angka volume bergantung kalibrasi sensor alat.`
+      : 'Perangkat mengirim angka FVC/FEV1 tanpa sampel kurva.',
+    bronchodilator,
+    source: 'device',
+  };
+}
+
+/** Data alat mengalahkan input manual; uji bronkodilator manual dipertahankan bila alat tidak menandai fase post. */
+function gabungkanKlinis(manual, device) {
+  if (!device) return manual || null;
+  const hasil = manual ? { ...manual } : {};
+  Object.assign(hasil, {
+    fvc: device.fvc,
+    fev1: device.fev1,
+    fev1FvcRatio: device.fev1FvcRatio,
+    ethnicity: device.ethnicity || hasil.ethnicity || 'SEAsia',
+    acceptableBlows: device.acceptableBlows,
+    volumeTimeCurve: device.volumeTimeCurve,
+    flowVolumeLoop: device.flowVolumeLoop,
+    curveNote: device.curveNote,
+    source: 'device',
+  });
+  hasil.bronchodilator = device.bronchodilator.performed
+    ? device.bronchodilator
+    : (hasil.bronchodilator || device.bronchodilator);
+  return hasil;
+}
 
 async function runDiagnosis(sessionId) {
   const claimed = await db.claimDiagnosis(sessionId);
@@ -148,9 +283,13 @@ async function runDiagnosis(sessionId) {
     const state = await db.getSessionState(sessionId);
     if (!state) throw new Error('Sesi tidak ditemukan');
 
+    const clinical = gabungkanKlinis(
+      state.session.clinical,
+      deviceClinicalFromAttempts(state)
+    );
     const result = await diagnose({
       patient: state.session.patient,
-      session: state.session,
+      session: clinical ? { ...state.session, clinical } : state.session,
       attempts: state.attempts,
     });
 
@@ -349,12 +488,19 @@ app.post('/api/data', async (req, res) => {
     }
 
     const deviceZone = req.body.status || req.body.zone || null;
+    const spirometry = normalizeSpirometry(req.body);
+    if (spirometry && req.body.phase == null && req.body.fase == null) {
+      // Alat tidak punya tombol fase; phase diambil dari pilihan di dashboard.
+      const sesi = await db.getSessionRow(sessionId);
+      if (sesi) spirometry.phase = sesi.blow_phase === 'post' ? 'post' : 'pre';
+    }
 
     const result = await db.addSample({
       sessionId,
       deviceId,
       pressure,
       deviceZone,
+      spirometry,
       gapSeconds: config.session.attemptGapSeconds,
       // Firmware hanya mengirim payload lengkap (beserta status zona) satu
       // kali per tiupan yang sudah selesai. Payload seperti ini selalu
@@ -384,9 +530,41 @@ app.post('/api/data', async (req, res) => {
       // `deviceZone` = zona absolut sesuai LED alat (500 / 800 L/min).
       deviceZone: result.deviceZone || null,
       deviceZoneKey: result.deviceZoneKey || null,
+      spirometry: spirometry
+        ? {
+            fvc: spirometry.fvc,
+            fev1: spirometry.fev1,
+            fev1FvcRatio: spirometry.fev1FvcRatio,
+            durationMs: spirometry.durationMs,
+            sampleCount: spirometry.samples ? spirometry.samples.length : 0,
+            phase: spirometry.phase,
+          }
+        : null,
     });
   } catch (err) {
     console.error('POST /api/data:', err.message);
+    fail(res, 500, err.message);
+  }
+});
+
+/**
+ * Tandai fase tiupan berikutnya: sebelum (pre) atau sesudah (post)
+ * bronkodilator. Fase ini dipakai saat menghitung uji reversibilitas
+ * dari data alat, sehingga tidak perlu mengisi FEV1 manual.
+ */
+app.post('/api/session/:id/phase', async (req, res) => {
+  const phase = String(req.body.phase || req.body.fase || '').toLowerCase();
+  if (!['pre', 'post', 'sebelum', 'sesudah'].includes(phase)) {
+    return fail(res, 400, 'phase harus pre atau post.');
+  }
+  try {
+    const row = await db.setBlowPhase(
+      req.params.id,
+      phase === 'post' || phase === 'sesudah' ? 'post' : 'pre'
+    );
+    if (!row) return fail(res, 404, 'Sesi tidak ditemukan.');
+    res.json(await stateWithDevice(req.params.id));
+  } catch (err) {
     fail(res, 500, err.message);
   }
 });
@@ -466,13 +644,18 @@ app.post('/api/simulate', async (req, res) => {
         ? req.body.blows.map(Number).filter((n) => Number.isFinite(n) && n >= 0)
         : defaults;
 
+    // Simulasi bisa membawa spirometri per tiupan:
+    // { blows: [..], spirometry: [{ fvc, fev1, samples }, ...] }
+    const spiroList = Array.isArray(req.body.spirometry) ? req.body.spirometry : null;
+
     let last = null;
-    for (const pressure of blows) {
+    for (let i = 0; i < blows.length; i += 1) {
       last = await db.addSample({
         sessionId,
         deviceId: state.session.deviceId,
-        pressure,
+        pressure: blows[i],
         deviceZone: null,
+        spirometry: normalizeSpirometry(spiroList ? spiroList[i] || {} : req.body),
         gapSeconds: config.session.attemptGapSeconds,
         forceNewAttempt: true,
       });

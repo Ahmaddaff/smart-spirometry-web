@@ -41,8 +41,33 @@ const int buttonPin      = D3;   // FLASH pada NodeMCU, aktif LOW
 volatile unsigned long pulseCount = 0;
 float calibrationFactor = 4.5;
 
-// Logika 2: conversionFactor = 0.325
+// Logika 2: conversionFactor = 0.325 (dipakai untuk PEF/LED seperti sebelumnya)
 float conversionFactor = 0.325;
+
+// ---- Kalibrasi spirometri klinis -------------------------------------------
+// VOLUME_SCALE mengubah akumulasi volume internal firmware (mL) menjadi liter.
+// Nilai default 0.001 = 1000 mL -> 1 L. Kalibrasi ulang dengan spirometer
+// referensi bila ingin angka absolut FVC/FEV1 yang akurat.
+float volumeScale = 0.001;
+
+// Sampel direkam tiap 200 ms. 48 sampel = maksimal ~9,6 detik per tiupan.
+const int MAX_SAMPLES = 48;
+const unsigned long SAMPLE_INTERVAL_MS = 200;
+
+struct BlowSample {
+  unsigned long t;
+  float flow;
+  float volume;
+};
+
+BlowSample samples[MAX_SAMPLES];
+int sampleCount = 0;
+unsigned long blowStartMs = 0;
+unsigned long lastSampleAt = 0;
+float fev1VolumeInternal = 0.0;
+bool fev1Captured = false;
+// Volume yang terkumpul sejak sampel terakhir (dipakai bila loop terlambat).
+float pendingVolumeML = 0.0;
 
 // ============================ Penanganan Inersia & Peak Flow ===============
 unsigned long lastPulseTime = 0;
@@ -95,16 +120,37 @@ int postJson(const char* url, const String& jsonPayload) {
   return code;
 }
 
-// Kirim data puncak + zona hasil ke backend.
-void sendDataToWeb(float pressure, String status) {
+// Bangun array sampel kurva: t = ms sejak awal tiupan, f = aliran, v = volume (L).
+String buildSamplesJson() {
+  String out = "[";
+  for (int i = 0; i < sampleCount; i++) {
+    if (i > 0) out += ",";
+    out += "{\"t\":" + String(samples[i].t) +
+           ",\"f\":" + String(samples[i].flow, 1) +
+           ",\"v\":" + String(samples[i].volume, 3) + "}";
+  }
+  out += "]";
+  return out;
+}
+
+// Kirim data puncak + zona + spirometri klinis ke backend.
+// Field lama (pressure/status) tetap dikirim supaya firmware lama dan
+// dashboard lama tidak berubah perilakunya.
+void sendDataToWeb(float pressure, String status, float fvc = 0.0, float fev1 = 0.0,
+                   float ratio = 0.0, unsigned long durationMs = 0) {
   String jsonPayload = "{\"device_id\":\"" + String(DEVICE_ID) +
                        "\",\"pressure\":" + String(pressure) +
-                       ",\"status\":\"" + status + "\"}";
+                       ",\"status\":\"" + status + "\"" +
+                       ",\"fvc\":" + String(fvc, 3) +
+                       ",\"fev1\":" + String(fev1, 3) +
+                       ",\"fev1_fvc_ratio\":" + String(ratio, 3) +
+                       ",\"duration_ms\":" + String(durationMs) +
+                       ",\"samples\":" + buildSamplesJson() + "}";
 
   int httpResponseCode = postJson(serverUrl, jsonPayload);
 
   if (httpResponseCode > 0) {
-    Serial.print("Data Puncak Terkirim. Respon Server: ");
+    Serial.print("Data Tiupan Terkirim. Respon Server: ");
     Serial.println(httpResponseCode);
   } else {
     Serial.print("Gagal kirim data: ");
@@ -146,6 +192,46 @@ void matikanSemuaLed() {
 
 void setLed(int pin, bool nyala) {
   digitalWrite(pin, nyala ? HIGH : LOW);
+}
+
+// Kembalikan semua state manuver ke kondisi awal.
+void resetBlow() {
+  isBlowing = false;
+  currentVolumeML = 0.0;
+  peakPressure = 0.0;
+  sampleCount = 0;
+  blowStartMs = 0;
+  lastSampleAt = 0;
+  fev1VolumeInternal = 0.0;
+  fev1Captured = false;
+  pendingVolumeML = 0.0;
+  noInterrupts();
+  pulseCount = 0;
+  interrupts();
+}
+
+// Simpan satu titik kurva. dt dalam ms; 1 mL/ms = 1 L/detik.
+// FEV1 diambil dari volume kumulatif tepat pada detik ke-1.
+void recordSample(unsigned long now, float volumeDeltaML) {
+  if (!isBlowing || sampleCount >= MAX_SAMPLES) return;
+  if (sampleCount > 0 && now - lastSampleAt < SAMPLE_INTERVAL_MS) return;
+
+  unsigned long dt = sampleCount == 0
+    ? SAMPLE_INTERVAL_MS
+    : max(1UL, now - lastSampleAt);
+  unsigned long elapsed = now - blowStartMs;
+
+  samples[sampleCount].t = elapsed;
+  samples[sampleCount].flow = volumeDeltaML / (float)dt;  // L/detik
+  samples[sampleCount].volume = currentVolumeML * volumeScale;  // liter
+  sampleCount++;
+  lastSampleAt = now;
+  pendingVolumeML = 0.0;
+
+  if (!fev1Captured && elapsed >= 1000UL) {
+    fev1VolumeInternal = currentVolumeML;
+    fev1Captured = true;
+  }
 }
 
 // ============================================================================
@@ -206,9 +292,7 @@ void loop() {
   static unsigned long lastButtonPress = 0;
   if (digitalRead(buttonPin) == LOW && millis() - lastButtonPress > 1000) {
     lastButtonPress = millis();
-    isBlowing = false;
-    currentVolumeML = 0.0;
-    peakPressure = 0.0;
+    resetBlow();
     matikanSemuaLed();
     lcdShowWifi(WiFi.status() == WL_CONNECTED);
     delay(50);
@@ -239,14 +323,27 @@ void loop() {
   pulseCount = 0;
   interrupts();
 
+  unsigned long nowMs = millis();
+
   // Filter inersia
   if (pulses > minPulseThreshold) {
-    lastPulseTime = millis();
+    if (!isBlowing) {
+      // Awal manuver baru: mulai timestamp dan kosongkan buffer kurva.
+      blowStartMs = nowMs;
+      lastSampleAt = 0;
+      sampleCount = 0;
+      fev1VolumeInternal = 0.0;
+      fev1Captured = false;
+      pendingVolumeML = 0.0;
+    }
+    lastPulseTime = nowMs;
     isBlowing = true;
 
     float flowRate = pulses / calibrationFactor;
     float flowML = (flowRate / 60.0) * 1000.0;
     currentVolumeML += flowML;
+    pendingVolumeML += flowML;
+    recordSample(nowMs, pendingVolumeML);
 
     float calculatedPressure = currentVolumeML * conversionFactor;
     if (calculatedPressure < 0.0) calculatedPressure = 0.0;
@@ -260,11 +357,20 @@ void loop() {
     lcd.setCursor(0, 1);
     lcd.print((int)peakPressure);
     lcd.print(" L/m ");
+  } else if (isBlowing) {
+    // Ekor tiupan: tetap rekam aliran nol agar kurva volume-time dan
+    // flow-volume loop ditutup sampai benar-benar berhenti.
+    recordSample(nowMs, pendingVolumeML);
   }
 
   // ---- Deteksi tiupan berhenti (timeout 1.5 detik) ----------------------
-  if (isBlowing && (millis() - lastPulseTime > blowTimeout)) {
+  if (isBlowing && (nowMs - lastPulseTime > blowTimeout)) {
     isBlowing = false;
+
+    unsigned long durationMs = nowMs - blowStartMs;
+    float fvcL = currentVolumeML * volumeScale;
+    float fev1L = fev1VolumeInternal * volumeScale;
+    float ratio = fvcL > 0.0 ? fev1L / fvcL : 0.0;
 
     String zoneStatus = "";
 
@@ -291,9 +397,11 @@ void loop() {
       zoneStatus = "Zona Hijau";
     }
 
-    // Kirim data valid ke backend Vercel
+    // Kirim data valid ke backend Vercel.
+    // Field lama pressure/status tetap ada; field klinis boleh nol bila
+    // tiupan lebih pendek dari 1 detik (FEV1 belum sempat terekam).
     if (peakPressure > 0) {
-      sendDataToWeb(peakPressure, zoneStatus);
+      sendDataToWeb(peakPressure, zoneStatus, fvcL, fev1L, ratio, durationMs);
     }
 
     // ===== JEDA 5 DETIK SEBELUM RESET TAMPILAN =====
@@ -301,10 +409,7 @@ void loop() {
 
     // Reset LED ke kondisi mati
     matikanSemuaLed();
-
-    // Reset variabel & tampilan LCD ke standby
-    currentVolumeML = 0.0;
-    peakPressure = 0.0;
+    resetBlow();
 
     lcdShowWifi(true);
   }

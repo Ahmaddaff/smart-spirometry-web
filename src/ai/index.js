@@ -19,9 +19,9 @@ const {
 
 const DISCLAIMER =
   'Laporan ini dihasilkan otomatis oleh sistem dan BUKAN diagnosis medis. ' +
-  'Alat mengukur PEF; angka FVC, FEV1, rasio FEV1/FVC dan uji bronkodilator ' +
-  'hanya dianalisis bila diisi oleh petugas. Interpretasi tetap harus ' +
-  'dikonfirmasi tenaga medis bersama gejala dan pemeriksaan fisik.';
+  'Alat mengukur PEF dan, bila firmware mendukung, FVC/FEV1/rasio serta kurva; ' +
+  'uji bronkodilator dapat berasal dari data alat atau input petugas. ' +
+  'Interpretasi tetap harus dikonfirmasi tenaga medis bersama gejala dan pemeriksaan fisik.';
 
 function disclaimerFor(assessment) {
   if (assessment && assessment.available) return DISCLAIMER;
@@ -35,7 +35,7 @@ function disclaimerFor(assessment) {
 
 const SYSTEM_PROMPT = `Anda asisten spirometri. Bahasa Indonesia medis, ringkas, probabilistik. BUKAN diagnosis pasti; jangan meresepkan obat.
 
-SUMBER: alat hanya mengukur PEF. FVC/FEV1/rasio/kurva/bronkodilator hanya ada bila disebut di prompt. Angka prediksi, LLN, % dan z dihitung server — pakai apa adanya, jangan hitung ulang atau mengarang. Data tanpa nilai = "Tidak dapat dinilai".
+SUMBER: alat mengukur PEF; FVC/FEV1/rasio/kurva hanya ada bila disebut di prompt (dari firmware atau petugas). Angka prediksi, LLN, % dan z dihitung server — pakai apa adanya, jangan hitung ulang atau mengarang. Data tanpa nilai = "Tidak dapat dinilai".
 
 WAJIB 4 DOMAIN:
 A Angka: FVC & FEV1 normal >=80% prediksi; rasio FEV1/FVC dewasa >=70% atau LLN. Perhatikan usia, gender, tinggi, IMT.
@@ -73,7 +73,7 @@ function buildUserPrompt({ patient, session, attempts, quality, clinical }) {
   const sp = c.spirogram || {};
   const bd = c.bronchodilator || {};
   const klinis = c.available
-    ? `KLINIS (server): FVC ${val.fvc || '—'} L (${ref.fvc ? ref.fvc.pct + '% pred, LLN ' + ref.fvc.lln : '—'}); FEV1 ${val.fev1 || '—'} L (${ref.fev1 ? ref.fev1.pct + '% pred, LLN ' + ref.fev1.lln : '—'}); rasio ${val.ratioPct != null ? val.ratioPct + '%' : '—'} (${ref.ratio ? 'LLN ' + Math.round(ref.ratio.lln * 100) + '%' : '—'}); IMT ${val.bmi != null ? val.bmi : '—'}; rujukan ${ref.ethnicity}. Spirogram: ${sp.acceptableBlows || 0} manuver layak, volume-waktu ${sp.volumeTimeCurve ? 'ada' : 'tidak ada'}, flow-volume ${sp.flowVolumeLoop ? 'ada' : 'tidak ada'}. Bronkodilator: ${bd.performed ? `${bd.evaluated ? (bd.positive ? 'positif' : 'negatif') : 'data tidak lengkap'}; FEV1 ${bd.fev1DeltaMl != null ? bd.fev1DeltaMl + ' mL/' + bd.fev1DeltaPct + '%' : '—'}, FVC ${bd.fvcDeltaMl != null ? bd.fvcDeltaMl + ' mL/' + bd.fvcDeltaPct + '%' : '—'}` : 'tidak dilakukan'}. Pola server: ${c.pattern} — ${c.patternReason}`
+    ? `KLINIS (server, sumber ${c.source || 'petugas'}): FVC ${val.fvc || '—'} L (${ref.fvc ? ref.fvc.pct + '% pred, LLN ' + ref.fvc.lln : '—'}); FEV1 ${val.fev1 || '—'} L (${ref.fev1 ? ref.fev1.pct + '% pred, LLN ' + ref.fev1.lln : '—'}); rasio ${val.ratioPct != null ? val.ratioPct + '%' : '—'} (${ref.ratio ? 'LLN ' + Math.round(ref.ratio.lln * 100) + '%' : '—'}); IMT ${val.bmi != null ? val.bmi : '—'}; rujukan ${ref.ethnicity}. Spirogram: ${sp.acceptableBlows || 0} manuver layak, volume-waktu ${sp.volumeTimeCurve ? 'ada' : 'tidak ada'}, flow-volume ${sp.flowVolumeLoop ? 'ada' : 'tidak ada'}. Bronkodilator: ${bd.performed ? `${bd.evaluated ? (bd.positive ? 'positif' : 'negatif') : 'data tidak lengkap'}; FEV1 ${bd.fev1DeltaMl != null ? bd.fev1DeltaMl + ' mL/' + bd.fev1DeltaPct + '%' : '—'}, FVC ${bd.fvcDeltaMl != null ? bd.fvcDeltaMl + ' mL/' + bd.fvcDeltaPct + '%' : '—'}` : 'tidak dilakukan'}. Pola server: ${c.pattern} — ${c.patternReason}`
     : 'KLINIS: TIDAK TERSEDIA. Jangan mengarang FVC/FEV1/rasio/kurva/bronkodilator.';
 
   return `PASIEN: ${patient.name}, ${patient.age} th, ${patient.gender === 'P' ? 'P' : 'L'}, ${patient.heightCm} cm, ${patient.weightKg || '—'} kg, IMT ${bmiValue || '—'}.
@@ -110,7 +110,9 @@ function buildDataBasis({ patient, session }) {
   return (
     `${bagian.join(', ')}; PEF terbaik ${session.pefBest} dari prediksi ` +
     `${session.targetPef} L/min (${session.pct}%), ${session.attemptCount || 0} tiupan.` +
-    (tambahan.length ? ` Data klinis: ${tambahan.join(', ')}.` : '')
+    (tambahan.length
+      ? ` Data klinis ${klinis && klinis.source === 'device' ? 'dari perangkat' : 'dari petugas'}: ${tambahan.join(', ')}.`
+      : '')
   );
 }
 

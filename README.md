@@ -183,8 +183,20 @@ Firmware `hardware/esp8266_smart_spirometry.ino` mengirim **satu `POST /api/data
 tiupan yang sudah selesai**, dengan payload:
 
 ```json
-{ "device_id": "SPIRO-01", "pressure": 610, "status": "Zona Kuning" }
+{
+  "device_id": "SPIRO-01",
+  "pressure": 610,
+  "status": "Zona Kuning",
+  "fvc": 3.2,
+  "fev1": 2.5,
+  "fev1_fvc_ratio": 0.781,
+  "duration_ms": 2400,
+  "samples": [{ "t": 0, "f": 0, "v": 0 }, { "t": 200, "f": 1.4, "v": 0.28 }]
+}
 ```
+
+Field `pressure` dan `status` tetap wajib untuk kompatibilitas firmware lama;
+field spirometri di atas ditambahkan oleh firmware yang sudah diperbarui.
 
 Server dan dashboard mengikuti kontrak tersebut:
 
@@ -501,11 +513,41 @@ Dihitung di `src/spirometry.js` → `analyzeAttempts()`, bukan oleh AI:
 
 Contoh keluaran: `variabilitas 20,7% · 2 terbaik 8,6% · tren meningkat · ATS memenuhi`.
 
+### Spirometri langsung dari firmware
+
+Firmware `hardware/esp8266_smart_spirometry.ino` kini merekam sampel aliran
+dan volume tiap 200 ms, menangkap volume pada detik ke-1 sebagai FEV1, lalu
+mengirim FVC, FEV1, rasio FEV1/FVC, durasi, dan kurva dalam satu payload
+per tiupan. Dashboard menampilkan kurva **Volume–Waktu** dan **Flow–Volume**
+dari sampel tersebut, dan AI memakai angkanya untuk keempat domain diagnosa.
+
+| Field firmware | Satuan | Keterangan |
+|---|---|---|
+| `fvc` | liter | Volume kumulatif maksimum selama tiupan |
+| `fev1` | liter | Volume kumulatif tepat pada 1 detik pertama |
+| `fev1_fvc_ratio` | 0–1 | Dihitung firmware; server menghitung ulang bila kosong |
+| `duration_ms` | ms | Lama manuver |
+| `samples[].t` | ms | Waktu sejak awal tiupan |
+| `samples[].f` | L/detik | Aliran sesaat |
+| `samples[].v` | liter | Volume kumulatif sesaat |
+
+`volumeScale` di firmware mengubah akumulasi internal (mL) menjadi liter.
+Nilai bawaan `0.001` adalah titik awal; **kalibrasi ulang dengan spirometer
+referensi diperlukan** agar angka absolut FVC/FEV1 akurat. Sampel maksimal
+48 titik (~9,6 detik). Firmware lama yang hanya mengirim PEF tetap diterima.
+
+Untuk uji bronkodilator dari alat: tiup 3 kali pada fase **Sebelum obat**,
+pilih **Sesudah obat** di panel "Progres Tiupan" (`POST /api/session/:id/phase`),
+lalu tiup 3 kali lagi. Server memakai FEV1/FVC terbaik pada masing-masing
+fase dan menerapkan kriteria ≥12% **dan** ≥200 mL.
+
 ### Interpretasi spirometri klinis (opsional)
 
-Perangkat ESP8266 hanya mengirim satu nilai PEF per tiupan. Agar AI dapat
-menilai spirometri lengkap, petugas mengisi **Data Spirometri Klinis** pada
-form pasien (boleh kosong seluruhnya):
+Input manual tetap tersedia sebagai pelengkap atau cadangan bila firmware
+belum diperbarui. Petugas mengisi **Data Spirometri Klinis** pada form pasien
+(boleh kosong seluruhnya). Bila data alat tersedia, nilai alat yang dipakai
+untuk FVC/FEV1/rasio/kurva, sedangkan uji bronkodilator manual tetap dipakai
+bila fase `post` tidak dikirim alat:
 
 | Input | Keterangan |
 |---|---|
@@ -553,6 +595,9 @@ Alat kirim tiupan (POST /api/data)
         |
 Server mengelompokkan jadi "tiupan ke-N" + update PEF terbaik & zona
 (payload berstatus `status` = satu tiupan utuh, selalu tiupan baru)
+        |
+Firmware mengirim FVC/FEV1/rasio + sampel kurva -> disimpan per tiupan
+dan dipakai AI untuk 4 domain diagnosa
         |
 Tiupan ke-3 tercapai  ->  diagnosa AI jalan di background
         |
@@ -602,6 +647,7 @@ Respons `POST /api/data`:
 | GET | `/api/session/:id/state` | State lengkap (dipolling dashboard) |
 | POST | `/api/data` | Ingest data dari ESP8266 |
 | POST | `/api/ai/test` | Tes koneksi API key AI |
+| POST | `/api/session/:id/phase` | Set fase tiupan `pre`/`post` untuk uji bronkodilator alat |
 | POST | `/api/session/:id/diagnose` | Jalankan ulang diagnosa |
 | POST | `/api/session/:id/reset` | Hapus tiupan & diagnosa sesi |
 | POST | `/api/session/:id/complete` | Tutup sesi |
@@ -616,12 +662,17 @@ Respons `POST /api/data`:
 patients  (id, name, age, gender ENUM('L','P'), height_cm, weight_kg, created_at)
 sessions  (id, patient_id, device_id, target_pef, pef_best, pct_predicted, zone,
            attempt_count, status, diagnosis_status, diagnosis_error, clinical_json JSON,
-           created_at, completed_at)
-test_logs (id, session_id, patient_id, device_id, pressure, zone_status, attempt_no, created_at)
+           blow_phase, created_at, completed_at)
+test_logs (id, session_id, patient_id, device_id, pressure, zone_status, attempt_no,
+           fvc, fev1, fev1_fvc_ratio, duration_ms, curve_json LONGTEXT, phase, created_at)
 diagnoses (id, session_id, patient_id, provider, model, severity, summary, payload JSON, latency_ms, created_at)
 ```
 
 `diagnosis_status`: `idle` → `pending` → `ready` | `error`.
+
+Kolom `blow_phase`, `fvc`, `fev1`, `fev1_fvc_ratio`, `duration_ms`, `curve_json`,
+dan `phase` ditambahkan otomatis lewat migrasi saat server start, sehingga
+database produksi lama tetap terbaca.
 
 ---
 

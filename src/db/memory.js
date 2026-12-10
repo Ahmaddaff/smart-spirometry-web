@@ -84,6 +84,7 @@ async function createSession({ patient, deviceId, targetPef, clinical }) {
     diagnosis_status: 'idle',
     diagnosis_error: null,
     diagnosis_started_at: null,
+    blow_phase: 'pre',
     // Spirometri klinis opsional (diisi petugas; alat hanya mengukur PEF).
     clinical: clinical ? clone(clinical) : null,
     created_at: now,
@@ -111,7 +112,7 @@ async function getActiveSession(deviceId) {
   return clone(byDevice || active.sort((a, b) => b.id - a.id)[0]);
 }
 
-async function addSample({ sessionId, deviceId, pressure, deviceZone, gapSeconds, forceNewAttempt }) {
+async function addSample({ sessionId, deviceId, pressure, deviceZone, gapSeconds, forceNewAttempt, spirometry }) {
   const session = findSession(sessionId);
   if (!session) throw new Error(`Sesi ${sessionId} tidak ditemukan`);
   if (session.status !== 'active') throw new Error('Sesi sudah diakhiri');
@@ -139,6 +140,7 @@ async function addSample({ sessionId, deviceId, pressure, deviceZone, gapSeconds
   const startNew = !last || forceNewAttempt || gapExceeded || returnedToBaseline;
   const attemptNo = startNew ? (last ? last.attempt_no + 1 : 1) : last.attempt_no;
 
+  const spiro = spirometry || {};
   const logRow = {
     id: nextId('log'),
     session_id: session.id,
@@ -147,6 +149,12 @@ async function addSample({ sessionId, deviceId, pressure, deviceZone, gapSeconds
     pressure: Number(pressure) || 0,
     device_zone: deviceZone || null,
     attempt_no: attemptNo,
+    fvc: spiro.fvc ?? null,
+    fev1: spiro.fev1 ?? null,
+    fev1_fvc_ratio: spiro.fev1FvcRatio ?? null,
+    duration_ms: spiro.durationMs ?? null,
+    curve_json: spiro.samples && spiro.samples.length ? clone(spiro.samples) : null,
+    phase: spiro.phase || 'pre',
     created_at: now,
   };
   store.logs.push(logRow);
@@ -214,6 +222,12 @@ async function getSessionState(id) {
         deviceZoneKey: dev.key,
         deviceZoneFromDevice: dev.fromDevice,
         at: log.created_at,
+        fvc: log.fvc ?? null,
+        fev1: log.fev1 ?? null,
+        fev1FvcRatio: log.fev1_fvc_ratio ?? null,
+        durationMs: log.duration_ms ?? null,
+        phase: log.phase || 'pre',
+        samples: log.curve_json ? clone(log.curve_json) : null,
       };
     });
 
@@ -242,6 +256,7 @@ async function getSessionState(id) {
       deviceZoneKey,
       deviceZoneFromDevice: bestAttempt ? bestAttempt.deviceZoneFromDevice : false,
       attemptCount: session.attempt_count,
+      blowPhase: session.blow_phase === 'post' ? 'post' : 'pre',
       clinical: session.clinical ? clone(session.clinical) : null,
       status: session.status,
       diagnosisStatus: session.diagnosis_status,
@@ -320,6 +335,13 @@ async function saveDiagnosis(sessionId, diagnosis) {
   session.diagnosis_started_at = null;
 }
 
+async function setBlowPhase(sessionId, phase) {
+  const session = findSession(sessionId);
+  if (!session) return null;
+  session.blow_phase = phase === 'post' ? 'post' : 'pre';
+  return clone(session);
+}
+
 async function completeSession(sessionId) {
   const session = findSession(sessionId);
   if (!session) return null;
@@ -372,6 +394,7 @@ module.exports = {
   claimDiagnosis,
   setDiagnosisStatus,
   saveDiagnosis,
+  setBlowPhase,
   completeSession,
   resetSession,
   listSessions,

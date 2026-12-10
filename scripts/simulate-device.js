@@ -9,6 +9,7 @@
  *   node scripts/simulate-device.js --blows 3 --interval 2
  *   node scripts/simulate-device.js --pressures 420,480,510
  *   node scripts/simulate-device.js --url http://localhost:3000
+ *   node scripts/simulate-device.js --spirometry --fvc 3.2 --fev1 2.5
  *
  * Script ini mengirim data ke endpoint yang sama dengan yang dipakai alat
  * (POST /api/data), jadi perilakunya identik dengan perangkat asli.
@@ -19,6 +20,23 @@ const BLOWS = Number(getArg('--blows') || 3);
 const INTERVAL = Number(getArg('--interval') || 7);
 const DEVICE_ID = getArg('--device') || 'SPIRO-01';
 const CUSTOM = getArg('--pressures');
+const PAKAI_SPIRO = process.argv.includes('--spirometry');
+const FVC = Number(getArg('--fvc') || 3.2);
+const FEV1 = Number(getArg('--fev1') || 2.5);
+const FASE = getArg('--phase') || 'pre';
+
+/** Kurva sederhana menyerupai tiupan: naik cepat lalu melambat. */
+function buatSampel(fvc) {
+  const titik = [];
+  for (let i = 0; i <= 12; i += 1) {
+    const t = i * 200;
+    const p = i / 12;
+    const v = fvc * (1 - Math.exp(-4 * p));
+    const f = i === 0 ? 0 : Math.max(0, (v - titik[i - 1].v) / 0.2);
+    titik.push({ t, f: Math.round(f * 100) / 100, v: Math.round(v * 1000) / 1000 });
+  }
+  return titik;
+}
 
 function getArg(flag) {
   const idx = process.argv.indexOf(flag);
@@ -63,6 +81,16 @@ async function main() {
         pressure,
         status: pressure >= target * 0.8 ? 'Zona Hijau' : pressure >= target * 0.5 ? 'Zona Kuning' : 'Zona Merah',
         session_id: session.session.id,
+        ...(PAKAI_SPIRO
+          ? {
+              fvc: FVC,
+              fev1: FEV1,
+              fev1_fvc_ratio: Math.round((FEV1 / FVC) * 1000) / 1000,
+              duration_ms: 2400,
+              phase: FASE,
+              samples: buatSampel(FVC),
+            }
+          : {}),
       }),
     });
 

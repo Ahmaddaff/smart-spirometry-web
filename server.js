@@ -8,7 +8,7 @@ const http = require('http');
 const config = require('./src/config');
 const db = require('./src/db');
 const { diagnose, chatCompletion } = require('./src/ai');
-const { predictPef } = require('./src/spirometry');
+const { predictPef, calibratePefFromSamples } = require('./src/spirometry');
 
 const app = express();
 app.use(cors());
@@ -191,6 +191,11 @@ function normalizeSpirometry(body) {
 
   const ada = fvc != null || fev1 != null || Boolean(samples);
   return ada ? { fvc, fev1, fev1FvcRatio, durationMs, phase, samples } : null;
+}
+
+/** Bungkus tipis supaya endpoint memakai satu sumber kalibrasi dengan DB. */
+function calibratedPressure(pressure, spirometry) {
+  return calibratePefFromSamples(pressure, spirometry && spirometry.samples);
 }
 
 // ------------------------------------------------------------------
@@ -506,8 +511,8 @@ app.get('/api/session/:id/state', async (req, res) => {
 
 // Ingest data dari ESP8266
 app.post('/api/data', async (req, res) => {
-  const pressure = Number(req.body.pressure);
-  if (!Number.isFinite(pressure) || pressure < 0 || pressure > 2000) {
+  const pressureMentah = Number(req.body.pressure);
+  if (!Number.isFinite(pressureMentah) || pressureMentah < 0 || pressureMentah > 2000) {
     return fail(res, 400, 'Nilai pressure tidak valid (0-2000 L/min).');
   }
 
@@ -526,6 +531,7 @@ app.post('/api/data', async (req, res) => {
 
     const deviceZone = req.body.status || req.body.zone || null;
     const spirometry = normalizeSpirometry(req.body);
+    const pressure = calibratedPressure(pressureMentah, spirometry);
     if (spirometry && req.body.phase == null && req.body.fase == null) {
       // Alat tidak punya tombol fase; phase diambil dari pilihan di dashboard.
       const sesi = await db.getSessionRow(sessionId);
@@ -687,12 +693,13 @@ app.post('/api/simulate', async (req, res) => {
 
     let last = null;
     for (let i = 0; i < blows.length; i += 1) {
+      const spirometry = normalizeSpirometry(spiroList ? spiroList[i] || {} : req.body);
       last = await db.addSample({
         sessionId,
         deviceId: state.session.deviceId,
-        pressure: blows[i],
+        pressure: calibratedPressure(blows[i], spirometry),
         deviceZone: null,
-        spirometry: normalizeSpirometry(spiroList ? spiroList[i] || {} : req.body),
+        spirometry,
         gapSeconds: config.session.attemptGapSeconds,
         forceNewAttempt: true,
       });

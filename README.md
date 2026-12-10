@@ -547,41 +547,54 @@ Sensor ini dirancang untuk **air**, bukan udara. Udara jauh lebih ringan
 sehingga turbin berputar lebih lambat — kalibrasi pabrik air (450 pulsa/L)
 hampir selalu membuat hasil napas terbaca **terlalu rendah**. Karena itu
 nilai awal firmware diset untuk udara: `PPL = 260` pulsa/L dan
-`PEF gain = 1,55`.
+`PEF gain = 11,0`.
+
+**PEF sekarang dihitung dari aliran puncak sampel**, bukan dari volume
+kumulatif: `PEF = max(samples[].f) × 60 × gain`. Firmware lama memakai
+`volumeML × 0,325 × 1,55`; karena volume terus bertambah selama tiupan,
+angka itu bisa menembus **200% lebih** dari target walaupun aliran
+sesaatnya kecil. Gain 11,0 berasal dari tiupan referensi 2026-12-11
+(pelan / sedang / maksimal → puncak 0,13 / 0,49 / 0,84 L/detik, atau
+kurang lebih 14% / 54% / 89% capaian untuk target 594,8 L/menit).
+
+Server melakukan kalibrasi yang sama saat data diterima **dan** saat data
+lama dibaca, jadi tiupan yang tersimpan dengan firmware lama tetap
+menampilkan capaian yang wajar tanpa mengubah baris database.
 
 Kalibrasi bisa diubah langsung lewat **Serial Monitor 115200 baud** dan
 tersimpan permanen di EEPROM (tetap ada setelah board dimatikan):
 
 | Perintah | Fungsi |
 |---|---|
-| `PPL=260` | Set pulsa per liter. **Kecilkan** bila FVC/PEF terbaca kecil; **besarkan** bila terlalu besar. Rentang 50–3000. |
-| `PEF=1.55` | Set pengali PEF. **Naikkan** bila tiupan kuat masih masuk Zona Merah. Rentang 0,2–8. |
-| `CAL?` | Tampilkan kalibrasi + statistik tiupan terakhir (pulsa, volume, PEF, durasi). |
-| `CALRESET` | Kembalikan ke nilai awal udara (260 / 1,55). |
+| `PPL=260` | Set pulsa per liter. **Kecilkan** bila FVC terbaca kecil; **besarkan** bila terlalu besar. Rentang 50–3000. |
+| `PEF=11.00` | Set gain aliran puncak. **Naikkan** bila tiupan kuat masih merah; **turunkan** bila capaian jauh di atas 100%. Rentang 1–30. |
+| `CAL?` | Tampilkan kalibrasi + statistik tiupan terakhir (pulsa, volume, puncak, PEF, durasi). |
+| `CALRESET` | Kembalikan ke nilai awal udara (260 / 11,0). Magic EEPROM dinaikkan ke `0xA8`, jadi nilai lama `1,55` otomatis diganti setelah flash. |
 
 Setiap selesai tiupan, firmware otomatis mencetak baris seperti:
 
 ```
-[TIUP] pulsa=390 volume=1.500 L PEF=755.0 L/m dur=5971 ms
+[TIUP] pulsa=726 volume=2.792 L puncak=0.84 L/s PEF=554.4 L/m dur=7420 ms
 ```
 
 **Alur kalibrasi yang disarankan:**
 
 1. Tiup sekuat tenaga, lalu kirim `CAL?` di Serial Monitor.
-2. Baca `PEF` yang tercetak. Bila masih < 500 (Merah) padahal tiupan sudah
-   maksimal, naikkan pengali, misalnya `PEF=2.0`, lalu tiup lagi.
-3. Bila volume FVC terlihat jauh lebih kecil dari perkiraan (misalnya < 1 L
-   pada orang dewasa), turunkan `PPL`, misalnya `PPL=200`.
-4. Ulangi sampai PEF tiupan maksimal berada di Zona Hijau (> 800) dan FVC
-   mendekati nilai wajar (~3–5 L untuk dewasa).
+2. Baca `puncak` dan `PEF`. Untuk pasien dewasa muda sehat, capaian
+   tiupan maksimal biasanya berkisar 80–110% dari target prediksi.
+3. Bila capaian masih < 50% padahal tiupan sudah maksimal, naikkan gain
+   sedikit, misalnya `PEF=12`, lalu tiup lagi.
+4. Bila capaian > 130%, turunkan gain, misalnya `PEF=10`.
+5. Bila volume FVC jauh lebih kecil dari perkiraan (misalnya < 1 L pada
+   orang dewasa), turunkan `PPL`, misalnya `PPL=200`.
 
-Catatan: PEF adalah nilai **relatif** turunan volume (ambang 500/800 L/menit
-dipertahankan agar konsisten dengan firmware lama). Sensor aliran air tidak
-dirancang untuk puncak 600 L/menit napas manusia; untuk PEF absolut
-diperlukan sensor tekanan diferensial. FVC/FEV1/rasio dikirim dalam liter
-dan memakai kalibrasi pulsa ini. Sampel maksimal 80 titik (~16 detik),
-melebihi batas 15 detik ATS/ERS untuk dewasa. Firmware lama yang hanya
-mengirim PEF tetap diterima.
+Catatan: PEF tetap merupakan **estimasi empiris** dari sensor air yang
+dipakai untuk udara, bukan pengukuran tekanan diferensial sejati. Untuk
+diagnosis klinis, server memakai FVC/FEV1/rasio dan kurva; bila kurva tidak
+mencapai plateau, hasil sengaja ditandai **Tidak dapat dinilai**.
+FVC/FEV1/rasio dikirim dalam liter dan memakai kalibrasi pulsa `PPL`.
+Sampel maksimal 80 titik (~16 detik), melebihi batas 15 detik ATS/ERS
+untuk dewasa. Firmware lama yang hanya mengirim PEF tetap diterima.
 
 #### Kompilasi firmware lewat Arduino CLI
 

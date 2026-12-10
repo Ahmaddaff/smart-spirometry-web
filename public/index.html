@@ -1237,16 +1237,15 @@
 
       <div class="flex items-center gap-2">
         <span id="pill-device" class="chip device-off hidden sm:inline-flex" aria-label="Status perangkat: OFF"><span class="device-dot"></span>Perangkat: OFF</span>
-        <button id="btn-tema" class="app-nav-btn" onclick="toggleTema()" role="switch" aria-checked="false"
-                aria-label="Ganti mode terang atau gelap" title="Ganti tema">
-          <span id="ikon-tema" aria-hidden="true" class="hidden">🌙</span>
-          <span id="teks-tema">Tema gelap</span>
-        </button>
         <button onclick="resetSesi()" class="app-nav-btn bahaya hidden sm:inline-flex">Reset Data</button>
         <button onclick="akhiriSesi()" class="app-nav-btn peringatan hidden sm:inline-flex">Akhiri Sesi</button>
         <button onclick="bukaModal()" class="app-nav-btn utama">+ Pasien Baru</button>
         <button id="mobile-menu-toggle" type="button" class="app-nav-btn lg:hidden"
                 aria-expanded="false" aria-controls="mobile-menu" onclick="toggleMenu()">Menu</button>
+        <button id="btn-tema" class="theme-toggle" onclick="toggleTema()" role="switch" aria-checked="false"
+                aria-label="Aktifkan mode terang" title="Mode terang">
+          <span id="ikon-tema" aria-hidden="true">🌙</span>
+        </button>
       </div>
     </div>
 
@@ -1608,9 +1607,6 @@ function terapkanTema(tema) {
 
   const ikon = el('ikon-tema');
   if (ikon) ikon.textContent = tema === 'light' ? '☀️' : '🌙';
-
-  const teks = el('teks-tema');
-  if (teks) teks.textContent = tema === 'light' ? 'Tema terang' : 'Tema gelap';
 
   const btn = el('btn-tema');
   if (btn) {

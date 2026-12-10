@@ -131,6 +131,38 @@ function resolveDeviceZone(status, pef) {
   };
 }
 
+/**
+ * Gain empiris untuk sensor aliran air yang dipakai mengukur udara.
+ * Berasal dari tiupan referensi 2026-12-11 (pelan/sedang/maksimal):
+ * puncak 0,13 / 0,49 / 0,84 L/s -> sekitar 14% / 54% / 89% capaian.
+ */
+const FLOW_TO_PEF_GAIN = 11;
+
+/**
+ * Firmware lama menghitung PEF dari volume kumulatif, sehingga angkanya naik
+ * terus selama tiupan dan bisa menembus 200% target walaupun aliran sesaatnya
+ * kecil. Bila PEF tidak konsisten dengan puncak kurva (>2x atau <0,5x), hitung
+ * ulang dari sampel aliran. Dipakai saat ingest DAN saat membaca data lama.
+ */
+function calibratePefFromSamples(pef, samples) {
+  const nilai = Number(pef);
+  if (!Number.isFinite(nilai) || !Array.isArray(samples) || samples.length < 3) {
+    return nilai;
+  }
+
+  let puncak = 0;
+  for (const s of samples) {
+    if (s && Number.isFinite(Number(s.f)) && Number(s.f) > puncak) puncak = Number(s.f);
+  }
+  if (!(puncak > 0)) return nilai;
+
+  const estimasi = Math.round(puncak * 60 * FLOW_TO_PEF_GAIN * 100) / 100;
+  if (!(estimasi > 0)) return nilai;
+
+  const rasio = nilai / estimasi;
+  return rasio > 2 || rasio < 0.5 ? estimasi : nilai;
+}
+
 /** Indeks Massa Tubuh (kg/m2) - opsional, hanya pelengkap konteks AI. */
 function bmi({ weightKg, heightCm }) {
   const w = Number(weightKg);
@@ -521,6 +553,7 @@ module.exports = {
   zoneFromAbsolute,
   zoneKeyFromDeviceStatus,
   resolveDeviceZone,
+  calibratePefFromSamples,
   severityFromPercent,
   bmi,
   analyzeAttempts,

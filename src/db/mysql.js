@@ -8,7 +8,12 @@
 
 const mysql = require('mysql2/promise');
 const config = require('../config');
-const { percentOfPredicted, zoneFromPercent, resolveDeviceZone } = require('../spirometry');
+const {
+  percentOfPredicted,
+  zoneFromPercent,
+  resolveDeviceZone,
+  calibratePefFromSamples,
+} = require('../spirometry');
 
 // Ambang heuristik untuk memisahkan satu tiupan dari tiupan berikutnya
 const BLOW_BASELINE = 100; // L/min - di bawah ini dianggap sudah berhenti meniup
@@ -352,20 +357,23 @@ async function getSessionState(id) {
   }
 
   const attempts = [...byAttempt.values()].map((log) => {
-    const pct = percentOfPredicted(log.pressure, session.target_pef);
+    let samples = null;
+    if (log.curve_json) {
+      try { samples = JSON.parse(log.curve_json); } catch { samples = null; }
+    }
+    // Data firmware lama memakai PEF turunan volume yang bisa jauh di atas
+    // aliran puncak. Kalibrasi saat dibaca supaya capaian tidak >200%.
+    const pressure = calibratePefFromSamples(log.pressure, samples);
+    const pct = percentOfPredicted(pressure, session.target_pef);
     const zone = zoneFromPercent(pct);
     // Zona yang dikirim perangkat (LED alat) disimpan terpisah supaya
     // dashboard dan indikator hardware bisa dibandingkan. Bila perangkat
     // tidak mengirim status, zona diturunkan dari ambang absolut yang sama
     // dengan firmware.
-    const dev = resolveDeviceZone(log.zone_status, log.pressure);
-    let samples = null;
-    if (log.curve_json) {
-      try { samples = JSON.parse(log.curve_json); } catch { samples = null; }
-    }
+    const dev = resolveDeviceZone(log.zone_status, pressure);
     return {
       attemptNo: log.attempt_no,
-      pressure: Number(log.pressure),
+      pressure,
       pct,
       zone: zone.short,
       zoneKey: zone.key,
@@ -397,14 +405,20 @@ async function getSessionState(id) {
     }
   }
 
-  const pct = Number(session.pct_predicted) || 0;
-  const zone = zoneFromPercent(pct);
+  const pctTersimpan = Number(session.pct_predicted) || 0;
 
   // Zona yang dilaporkan perangkat pada tiupan terbaik (LED alat).
   const bestAttempt = attempts.reduce(
     (best, a) => (best === null || a.pressure > best.pressure ? a : best),
     null
   );
+  const pefBestEfektif = bestAttempt
+    ? bestAttempt.pressure
+    : Number(session.pef_best);
+  const pct = bestAttempt
+    ? percentOfPredicted(pefBestEfektif, session.target_pef)
+    : pctTersimpan;
+  const zone = zoneFromPercent(pct);
   const deviceZoneKey = bestAttempt ? bestAttempt.deviceZoneKey : null;
 
   return {
@@ -412,9 +426,9 @@ async function getSessionState(id) {
       id: session.id,
       deviceId: session.device_id,
       targetPef: Number(session.target_pef),
-      pefBest: Number(session.pef_best),
+      pefBest: pefBestEfektif,
       pct,
-      zone: session.zone,
+      zone: bestAttempt ? zone.label : session.zone,
       zoneKey: zone.key,
       zoneLabel: zone.label,
       deviceZone: bestAttempt ? bestAttempt.deviceZone : null,

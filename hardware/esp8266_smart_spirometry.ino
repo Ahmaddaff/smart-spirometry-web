@@ -53,28 +53,29 @@ const int buttonPin      = D3;   // FLASH pada NodeMCU, aktif LOW
 // Dua angka yang bisa disetel lewat Serial Monitor (115200 baud), tersimpan
 // permanen di EEPROM:
 //   PPL=<angka>   pulsa per liter. KECILKAN bila hasil terbaca kecil.
-//   PEF=<angka>   pengali PEF. AIKLKAN bila zona masih merah padahal tiupan kuat.
+//   PEF=<angka>   pengali aliran puncak. NAIKKAN bila zona masih merah.
 //   CAL?         tampilkan kalibrasi + statistik tiupan terakhir
 //   CALRESET     kembalikan ke nilai awal udara
 //
-// Nilai awal untuk UDARA sengaja lebih rendah dari spesifikasi air:
+// Nilai awal untuk UDARA:
 //   PPL  = 260 pulsa/L  (air 450 -> udara biasanya jauh di bawahnya)
-//   PEF  = 1.55         (mengompensasi turbin yang under-read pada udara)
-// Sesuaikan dengan hasil tiupan nyata Anda.
+//   PEF  = 11.0         (gain empiris aliran puncak sensor air untuk udara)
+//
+// PEF SEKARANG DIHITUNG DARI ALIRAN PUNCAK SAMPEL, BUKAN VOLUME TERAKUMULASI.
+// Firmware lama memakai `volumeML * 0.325 * 1.55`; karena volume terus naik,
+// angkanya bisa menembus 200% target walaupun aliran sesaatnya kecil. Kalibrasi
+// 11.0 berasal dari tiupan referensi 2026-12-11: pelan/sedang/maksimal
+// menghasilkan puncak 0,13 / 0,49 / 0,84 L/s -> ~14% / 54% / 89% capaian.
+// Magic EEPROM dinaikkan ke 0xA8 supaya EEPROM lama (gain 1.55) tidak dipakai.
 // =============================================================================
 const int EEPROM_SIZE = 64;
 const int EEPROM_MAGIC_ADDR = 0;
 const int EEPROM_PPL_ADDR   = 4;   // float, 4 byte
 const int EEPROM_PEF_ADDR   = 8;   // float, 4 byte
-const byte EEPROM_MAGIC     = 0xA7;
+const byte EEPROM_MAGIC     = 0xA8;
 
 float pulsesPerLiter = 260.0f;
-float pefGain        = 1.55f;
-
-// PEF adalah nilai relatif turunan volume terakumulasi supaya angka zona
-// (500 / 800 L/menit) konsisten dengan firmware sebelumnya. Sensor aliran air
-// tidak dirancang untuk puncak 600 L/menit napas manusia.
-const float conversionFactor = 0.325f;
+float pefGain        = 11.0f;
 
 // Statistik tiupan terakhir untuk keperluan kalibrasi lewat Serial.
 unsigned long lastBlowPulses = 0;
@@ -107,6 +108,7 @@ volatile unsigned long pulseCount = 0;
 unsigned long lastPulseTime = 0;
 bool isBlowing = false;
 float peakPressure = 0.0;
+float peakFlowLps = 0.0;   // L/detik, puncak aliran sesaat dari sampel kurva
 float currentVolumeML = 0.0;
 
 const unsigned long blowTimeout = 1500;  // Timeout 1.5 detik
@@ -139,8 +141,8 @@ void muatKalibrasi() {
     if (!isfinite(pulsesPerLiter) || pulsesPerLiter < 50.0f || pulsesPerLiter > 3000.0f) {
       pulsesPerLiter = 260.0f;
     }
-    if (!isfinite(pefGain) || pefGain < 0.2f || pefGain > 8.0f) {
-      pefGain = 1.55f;
+    if (!isfinite(pefGain) || pefGain < 1.0f || pefGain > 30.0f) {
+      pefGain = 11.0f;
     }
   } else {
     simpanKalibrasi();
@@ -157,14 +159,14 @@ void simpanKalibrasi() {
 void tampilkanKalibrasi() {
   Serial.println("===== KALIBRASI SENSOR =====");
   Serial.print("PPL   = "); Serial.print(pulsesPerLiter, 1); Serial.println(" pulsa/L");
-  Serial.print("PEF   = "); Serial.print(pefGain, 2); Serial.println(" (pengali)");
+  Serial.print("PEF   = "); Serial.print(pefGain, 2); Serial.println(" (gain aliran puncak)");
   Serial.println("--- Tiupan terakhir ---");
   Serial.print("Pulsa = "); Serial.println(lastBlowPulses);
   Serial.print("Volume = "); Serial.print(lastBlowVolumeML / 1000.0f, 3); Serial.println(" L");
   Serial.print("PEF = "); Serial.print(lastBlowPeak, 1); Serial.println(" L/m");
   Serial.print("Durasi = "); Serial.print(lastBlowDurationMs); Serial.println(" ms");
   Serial.println("---------------------------");
-  Serial.println("Perintah: PPL=260 | PEF=1.55 | CAL? | CALRESET");
+  Serial.println("Perintah: PPL=260 | PEF=11.00 | CAL? | CALRESET");
 }
 
 void prosesPerintah(String cmd) {
@@ -183,19 +185,19 @@ void prosesPerintah(String cmd) {
     Serial.println(pulsesPerLiter, 1);
   } else if (cmd.startsWith("PEF=")) {
     float v = cmd.substring(4).toFloat();
-    if (v >= 0.2f && v <= 8.0f) {
+    if (v >= 1.0f && v <= 30.0f) {
       pefGain = v;
       simpanKalibrasi();
       Serial.print("PEF gain disimpan: ");
     } else {
-      Serial.print("PEF gain diabaikan (0.2-8). ");
+      Serial.print("PEF gain diabaikan (1-30). ");
     }
     Serial.println(pefGain, 2);
   } else if (cmd == "CAL?") {
     tampilkanKalibrasi();
   } else if (cmd == "CALRESET") {
     pulsesPerLiter = 260.0f;
-    pefGain = 1.55f;
+    pefGain = 11.0f;
     simpanKalibrasi();
     Serial.println("Kalibrasi dikembalikan ke nilai awal udara.");
   }
@@ -344,7 +346,7 @@ void lcdIdleAnim() {
 
 /** Meniup: teks diam + satu level batang, angka tidak berkedip. */
 void lcdMeniup(float peak, float volume) {
-  int level = (int)constrain(peak / 240.0f, 1.0f, 6.0f);
+  int level = (int)constrain(peak / 600.0f, 1.0f, 6.0f);
   tulisBaris(0, "Meniup");
   lcd.setCursor(8, 0);
   lcd.write((byte)(level - 1));
@@ -411,6 +413,7 @@ void resetBlow() {
   isBlowing = false;
   currentVolumeML = 0.0;
   peakPressure = 0.0;
+  peakFlowLps = 0.0;
   sampleCount = 0;
   blowStartMs = 0;
   lastSampleAt = 0;
@@ -437,6 +440,9 @@ void recordSample(unsigned long now, float volumeDeltaML) {
 
   samples[sampleCount].t = elapsed;
   samples[sampleCount].flow = volumeDeltaML / (float)dt;  // L/detik
+  if (samples[sampleCount].flow > peakFlowLps) {
+    peakFlowLps = samples[sampleCount].flow;  // puncak dipakai untuk PEF
+  }
   samples[sampleCount].volume = currentVolumeML / 1000.0f;  // liter
   sampleCount++;
   lastSampleAt = now;
@@ -602,6 +608,7 @@ void loop() {
       lastSampleAt = 0;
       lastFlowCalcMs = nowMs;
       sampleCount = 0;
+      peakFlowLps = 0.0;
       fev1VolumeML = 0.0;
       fev1Captured = false;
       pendingVolumeML = 0.0;
@@ -614,9 +621,9 @@ void loop() {
     pendingVolumeML += volumeDeltaML;
     recordSample(nowMs, pendingVolumeML);
 
-    float calculatedPressure = currentVolumeML * conversionFactor * pefGain;
-    if (calculatedPressure < 0.0) calculatedPressure = 0.0;
-    if (calculatedPressure > peakPressure) peakPressure = calculatedPressure;
+    // PEF = aliran puncak sesaat x 60 x gain empiris sensor-air-untuk-udara.
+    // TIDAK lagi memakai volume kumulatif (yang bisa menembus 200% target).
+    peakPressure = peakFlowLps * 60.0f * pefGain;
 
     lcdMeniup(peakPressure, currentVolumeML / 1000.0f);
   } else if (isBlowing) {
@@ -641,6 +648,7 @@ void loop() {
     lastBlowDurationMs = durationMs;
     Serial.print("[TIUP] pulsa="); Serial.print(lastBlowPulses);
     Serial.print(" volume="); Serial.print(fvcL, 3); Serial.print(" L");
+    Serial.print(" puncak="); Serial.print(peakFlowLps, 2); Serial.print(" L/s");
     Serial.print(" PEF="); Serial.print(peakPressure, 1);
     Serial.print(" L/m dur="); Serial.print(durationMs); Serial.println(" ms");
 

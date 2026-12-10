@@ -9,7 +9,12 @@
  * supaya server.js tidak peduli driver mana yang aktif.
  */
 
-const { percentOfPredicted, zoneFromPercent, resolveDeviceZone } = require('../spirometry');
+const {
+  percentOfPredicted,
+  zoneFromPercent,
+  resolveDeviceZone,
+  calibratePefFromSamples,
+} = require('../spirometry');
 
 // Ambang heuristik untuk memisahkan satu tiupan dari tiupan berikutnya
 const BLOW_BASELINE = 100; // L/min - di bawah ini dianggap sudah berhenti meniup
@@ -206,16 +211,19 @@ async function getSessionState(id) {
   const attempts = [...byAttempt.values()]
     .sort((a, b) => a.attempt_no - b.attempt_no)
     .map((log) => {
-      const pct = percentOfPredicted(log.pressure, session.target_pef);
+      // Sama seperti driver MySQL: PEF lama turunan volume dikalibrasi ulang
+      // dari puncak kurva supaya capaian tidak menggelembung.
+      const pressure = calibratePefFromSamples(log.pressure, log.curve_json);
+      const pct = percentOfPredicted(pressure, session.target_pef);
       const zone = zoneFromPercent(pct);
       // Zona yang dikirim perangkat (LED alat) disimpan terpisah supaya
       // dashboard dan indikator hardware bisa dibandingkan. Bila perangkat
       // tidak mengirim status, zona diturunkan dari ambang absolut yang sama
       // dengan firmware.
-      const dev = resolveDeviceZone(log.device_zone, log.pressure);
+      const dev = resolveDeviceZone(log.device_zone, pressure);
       return {
         attemptNo: log.attempt_no,
-        pressure: log.pressure,
+        pressure,
         pct,
         zone: zone.short,
         zoneKey: zone.key,
@@ -242,17 +250,22 @@ async function getSessionState(id) {
     null
   );
   const deviceZoneKey = bestAttempt ? bestAttempt.deviceZoneKey : null;
+  const pefBestEfektif = bestAttempt ? bestAttempt.pressure : session.pef_best;
+  const pctEfektif = bestAttempt
+    ? percentOfPredicted(pefBestEfektif, session.target_pef)
+    : session.pct_predicted;
+  const zoneEfektif = zoneFromPercent(pctEfektif);
 
   return {
     session: {
       id: session.id,
       deviceId: session.device_id,
       targetPef: session.target_pef,
-      pefBest: session.pef_best,
-      pct: session.pct_predicted,
-      zone: session.zone,
-      zoneKey: zoneFromPercent(session.pct_predicted).key,
-      zoneLabel: zoneFromPercent(session.pct_predicted).label,
+      pefBest: pefBestEfektif,
+      pct: pctEfektif,
+      zone: bestAttempt ? zoneEfektif.label : session.zone,
+      zoneKey: zoneEfektif.key,
+      zoneLabel: zoneEfektif.label,
       deviceZone: bestAttempt ? bestAttempt.deviceZone : null,
       deviceZoneKey,
       deviceZoneFromDevice: bestAttempt ? bestAttempt.deviceZoneFromDevice : false,

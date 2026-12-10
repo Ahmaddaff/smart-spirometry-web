@@ -433,10 +433,14 @@ app.post('/api/sessions', async (req, res) => {
   }
 });
 
-// Sesi yang masih aktif (dipakai alat & simulator)
+// Sesi yang masih aktif (dipakai alat & simulator).
+// Tanpa device_id, dashboard bisa mengadopsi sesi perangkat lain yang lebih
+// baru (mis. sesi uji) sehingga data alat tidak pernah tampil. Default ke
+// perangkat utama supaya dashboard dan firmware memilih sesi yang sama.
 app.get('/api/session/active', async (req, res) => {
   try {
-    const row = await db.getActiveSession(req.query.device_id);
+    const deviceId = String(req.query.device_id || req.query.deviceId || 'SPIRO-01');
+    const row = await db.getActiveSession(deviceId);
     if (!row) return fail(res, 404, 'Tidak ada sesi aktif.');
     res.json(await stateWithDevice(row.id));
   } catch (err) {

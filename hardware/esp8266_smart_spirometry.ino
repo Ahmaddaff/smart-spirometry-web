@@ -176,14 +176,78 @@ void sendHeartbeat() {
 }
 
 // ============================================================================
-// Tampilan LCD
+// Tampilan LCD — teks lebih bersih + animasi ringan
 // ============================================================================
 
-void lcdShowWifi(bool connected) {
-  lcd.setCursor(0, 0);
-  lcd.print(connected ? "WiFi OK  " : "WiFi ERR ");
+// Delapan karakter bar (1/8 sampai 8/8) untuk indicator level tiupan.
+byte barChars[8][8] = {
+  {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1F},
+  {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1F, 0x1F},
+  {0x00, 0x00, 0x00, 0x00, 0x00, 0x1F, 0x1F, 0x1F},
+  {0x00, 0x00, 0x00, 0x00, 0x1F, 0x1F, 0x1F, 0x1F},
+  {0x00, 0x00, 0x00, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F},
+  {0x00, 0x00, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F},
+  {0x00, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F},
+  {0x1F, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F},
+};
+
+unsigned long lastIdleAnim = 0;
+bool showingResult = false;
+
+/** Tulis satu baris dan hapus sisa karakter lama. */
+void tulisBaris(int baris, String teks) {
+  lcd.setCursor(0, baris);
+  lcd.print(teks);
+  for (int i = teks.length(); i < 16; i++) lcd.print(' ');
+}
+
+/** Splash singkat saat board menyala. */
+void lcdSplash() {
+  tulisBaris(0, " BreatheSync ");
+  for (int i = 0; i < 16; i++) {
+    lcd.setCursor(i, 1);
+    lcd.write((byte)7);
+    delay(45);
+  }
+  tulisBaris(1, "Smart Spirometry");
+  delay(650);
+}
+
+/** Animasi indikator WiFi saat menunggu koneksi. */
+void lcdAnimasiWifi(int langkah) {
   lcd.setCursor(0, 1);
-  lcd.print("Siap Ditiup... ");
+  lcd.print("WiFi ");
+  lcd.write((byte)(langkah % 8));
+  for (int i = 0; i < 10; i++) lcd.print(' ');
+}
+
+/** Layar standby dengan panah yang bergerak pelan. */
+void lcdIdleAnim() {
+  static int pos = 0;
+  pos = (pos + 1) % 5;
+  String panah = "Tiup";
+  for (int i = 0; i < pos; i++) panah += ' ';
+  panah += '>';
+  tulisBaris(0, "Siap mengukur ");
+  tulisBaris(1, panah);
+}
+
+/** Layar saat meniup: angka PEF + bar level. */
+void lcdMeniup(float peak) {
+  int level = (int)constrain(peak / 125.0f, 1.0f, 8.0f);
+  tulisBaris(0, "Meniup");
+  lcd.setCursor(7, 0);
+  for (int i = 0; i < 8; i++) {
+    lcd.write((byte)(i < level ? 7 : ' '));
+  }
+  tulisBaris(1, "PEF " + String((int)peak) + " L/m");
+}
+
+void lcdShowWifi(bool connected) {
+  tulisBaris(0, connected ? "WiFi TERHUBUNG" : "WiFi TERPUTUS");
+  tulisBaris(1, "Siap mengukur ");
+  showingResult = false;
+  lastIdleAnim = 0;
 }
 
 void matikanSemuaLed() {
@@ -207,6 +271,7 @@ void resetBlow() {
   fev1VolumeInternal = 0.0;
   fev1Captured = false;
   pendingVolumeML = 0.0;
+  showingResult = false;
   noInterrupts();
   pulseCount = 0;
   interrupts();
@@ -270,16 +335,20 @@ void setup() {
   lcd.init();
   lcd.begin(16, 2);
   lcd.backlight();
-  lcd.setCursor(0, 0);
-  lcd.print("Connecting WiFi");
+  for (byte i = 0; i < 8; i++) lcd.createChar(i, barChars[i]);
+  lcdSplash();
+  tulisBaris(0, "Menghubungkan");
 
   WiFi.begin(ssid, pass);
   WiFi.setAutoReconnect(true);
 
   unsigned long mulai = millis();
+  int langkah = 0;
   while (WiFi.status() != WL_CONNECTED && millis() - mulai < 20000) {
-    delay(500);
-    Serial.print(".");
+    delay(250);
+    langkah++;
+    lcdAnimasiWifi(langkah);
+    if (langkah % 2 == 0) Serial.print(".");
   }
 
   if (WiFi.status() == WL_CONNECTED) {
@@ -319,8 +388,8 @@ void loop() {
     static unsigned long lastReconnect = 0;
     if (millis() - lastReconnect > 5000) {
       lastReconnect = millis();
-      lcd.setCursor(0, 0);
-      lcd.print("Reconnect WiFi ");
+      tulisBaris(0, "WiFi terputus ");
+      tulisBaris(1, "Mencari ulang...");
       WiFi.reconnect();
     }
     delay(200);
@@ -331,6 +400,12 @@ void loop() {
   if (millis() - lastHeartbeat >= HEARTBEAT_INTERVAL) {
     lastHeartbeat = millis();
     sendHeartbeat();
+  }
+
+  // ---- Animasi standby (tidak mengganggu manuver) -----------------------
+  if (!isBlowing && !showingResult && millis() - lastIdleAnim >= 500) {
+    lastIdleAnim = millis();
+    lcdIdleAnim();
   }
 
   // ---- Hitung pulsa dalam periode aman ----------------------------------
@@ -368,11 +443,7 @@ void loop() {
       peakPressure = calculatedPressure;
     }
 
-    lcd.setCursor(0, 0);
-    lcd.print("Meniup... ");
-    lcd.setCursor(0, 1);
-    lcd.print((int)peakPressure);
-    lcd.print(" L/m ");
+    lcdMeniup(peakPressure);
   } else if (isBlowing) {
     // Ekor tiupan: tetap rekam aliran nol agar kurva volume-time dan
     // flow-volume loop ditutup sampai benar-benar berhenti.
@@ -389,29 +460,29 @@ void loop() {
     float ratio = fvcL > 0.0 ? fev1L / fvcL : 0.0;
 
     String zoneStatus = "";
+    String pesanLcd = "";
 
     if (peakPressure < 500) {
       setLed(redLedPin, true);
       setLed(yellowLedPin, false);
       setLed(greenLedPin, false);
-      lcd.setCursor(0, 0);
-      lcd.print("Hasil: Merah ");
       zoneStatus = "Zona Merah";
+      pesanLcd = "Segera ke dokter";
     } else if (peakPressure < 800) {
       setLed(redLedPin, false);
       setLed(yellowLedPin, true);
       setLed(greenLedPin, false);
-      lcd.setCursor(0, 0);
-      lcd.print("Hasil: Kuning ");
       zoneStatus = "Zona Kuning";
+      pesanLcd = "Perlu perhatian";
     } else {
       setLed(redLedPin, false);
       setLed(yellowLedPin, false);
       setLed(greenLedPin, true);
-      lcd.setCursor(0, 0);
-      lcd.print("Hasil: Hijau ");
       zoneStatus = "Zona Hijau";
+      pesanLcd = "Aliran udara OK";
     }
+    showingResult = true;
+    tulisBaris(0, "HASIL " + zoneStatus.substring(5));
 
     // Kirim data valid ke backend Vercel.
     // Field lama pressure/status tetap ada; field klinis boleh nol bila
@@ -420,8 +491,12 @@ void loop() {
       sendDataToWeb(peakPressure, zoneStatus, fvcL, fev1L, ratio, durationMs);
     }
 
-    // ===== JEDA 5 DETIK SEBELUM RESET TAMPILAN =====
-    delay(5000);
+    // ===== JEDA 5 DETIK: angka dan pesan bergantian (animasi halus) =====
+    for (int i = 0; i < 10; i++) {
+      if (i % 2 == 0) tulisBaris(1, "PEF " + String((int)peakPressure) + " L/m");
+      else tulisBaris(1, pesanLcd);
+      delay(500);
+    }
 
     // Reset LED ke kondisi mati
     matikanSemuaLed();

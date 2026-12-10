@@ -547,6 +547,28 @@ referensi diperlukan** agar angka absolut FVC/FEV1 akurat. Sampel maksimal
 80 titik (~16 detik), melebihi batas manuver 15 detik ATS/ERS untuk dewasa.
 Firmware lama yang hanya mengirim PEF tetap diterima.
 
+#### Kompilasi firmware lewat Arduino CLI
+
+Firmware sudah diverifikasi dengan Arduino CLI 1.6.0 + core `esp8266:esp8266@3.1.2`
+untuk board `nodemcuv2` (NodeMCU ESP-12E). Library yang dipakai:
+`LiquidCrystal I2C@1.1.2`, `Wire`, `ESP8266WiFi`, `ESP8266HTTPClient`,
+`ESP8266WebServer`.
+
+```bash
+arduino-cli core update-index --additional-urls https://arduino.esp8266.com/stable/package_esp8266com_index.json
+arduino-cli core install esp8266:esp8266@3.1.2
+arduino-cli lib install "LiquidCrystal I2C@1.1.2"
+
+# Arduino CLI mensyaratkan nama folder = nama file .ino
+mkdir -p sketch/esp8266_smart_spirometry
+cp hardware/esp8266_smart_spirometry.ino sketch/esp8266_smart_spirometry/
+arduino-cli compile --fqbn esp8266:esp8266:nodemcuv2 sketch/esp8266_smart_spirometry
+```
+
+Catatan Windows: letakkan direktori data Arduino CLI di path **tanpa spasi**
+(mis. `C:/wb-arduino/data`). Path mengandung spasi bisa membuat toolchain
+GCC gagal menemukan `bits/c++config.h` walaupun board sudah ter-install.
+
 Untuk uji bronkodilator dari alat: tiup 3 kali pada fase **Sebelum obat**,
 pilih **Sesudah obat** di panel "Progres Tiupan" (`POST /api/session/:id/phase`),
 lalu tiup 3 kali lagi. Server memakai FEV1/FVC terbaik pada masing-masing

@@ -108,8 +108,9 @@ int postJson(const char* url, const String& jsonPayload) {
   client.setTimeout(HTTP_TIMEOUT_MS / 1000);
 
   HTTPClient http;
+  // ESP8266 HTTPClient tidak menyediakan setConnectTimeout(); setTimeout()
+  // sudah mencakup batas koneksi dan baca respons untuk board ini.
   http.setTimeout(HTTP_TIMEOUT_MS);
-  http.setConnectTimeout(HTTP_TIMEOUT_MS);
   http.setReuse(false);
 
   if (!http.begin(client, url)) return -1;

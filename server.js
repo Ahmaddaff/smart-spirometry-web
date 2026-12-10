@@ -506,8 +506,10 @@ app.post('/api/ai/test', async (req, res) => {
     try {
       const { content } = await chatCompletion({
         messages: [{ role: 'user', content: 'Balas hanya dengan satu kata: OK' }],
-        // Utama diberi waktu lebih lama; cadangan dipotong supaya tes tidak menggantung.
-        timeoutMs: Math.min(provider.timeoutMs, provider === config.ai ? 45000 : 20000),
+        // Tes diagnostics sengaja memakai jatah sendiri. Jangan memakai
+        // provider.timeoutMs produksi (cadangan hanya 6 detik) karena itu
+        // akan selalu terlihat "aborted" walau provider sebenarnya sehat.
+        timeoutMs: provider === config.ai ? Math.min(provider.timeoutMs, 45000) : 15000,
         providerConfig: provider,
       });
       results.push({

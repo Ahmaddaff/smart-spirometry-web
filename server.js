@@ -81,6 +81,61 @@ function validatePatient(body) {
   };
 }
 
+/**
+ * Data spirometri klinis bersifat opsional. Perangkat IoT hanya mengukur PEF,
+ * jadi nilai FVC/FEV1/rasio/bronkodilator diisi petugas bila tersedia.
+ * Semua angka divalidasi di sini supaya AI tidak pernah menerima nilai ngawur.
+ */
+function normalizeClinical(body) {
+  const c = body && typeof body.clinical === 'object' && body.clinical
+    ? body.clinical
+    : body || {};
+
+  const liter = (v, min, max) => {
+    if (v === '' || v == null) return null;
+    const n = Number(v);
+    return Number.isFinite(n) && n >= min && n <= max ? Math.round(n * 1000) / 1000 : null;
+  };
+  const flag = (v) => v === true || v === 'true' || v === 1 || v === '1';
+
+  const b = c.bronchodilator && typeof c.bronchodilator === 'object' ? c.bronchodilator : {};
+  const bronchodilator = {
+    performed: flag(b.performed),
+    preFev1: liter(b.preFev1, 0.2, 10),
+    postFev1: liter(b.postFev1, 0.2, 10),
+    preFvc: liter(b.preFvc, 0.2, 10),
+    postFvc: liter(b.postFvc, 0.2, 10),
+  };
+
+  const hasil = {
+    fvc: liter(c.fvc, 0.2, 10),
+    fev1: liter(c.fev1, 0.2, 10),
+    fev1FvcRatio: liter(c.fev1FvcRatio, 0.1, 1.2),
+    ethnicity: ['SEAsia', 'NEAsia', 'Caucasian', 'AfrAm', 'Other'].includes(c.ethnicity)
+      ? c.ethnicity
+      : 'SEAsia',
+    acceptableBlows: c.acceptableBlows === '' || c.acceptableBlows == null
+      ? 0
+      : Math.min(50, Math.max(0, Math.round(Number(c.acceptableBlows) || 0))),
+    volumeTimeCurve: flag(c.volumeTimeCurve),
+    flowVolumeLoop: flag(c.flowVolumeLoop),
+    curveNote: String(c.curveNote || '').trim().slice(0, 300),
+    bronchodilator,
+  };
+
+  const adaNilai =
+    hasil.fvc != null ||
+    hasil.fev1 != null ||
+    hasil.fev1FvcRatio != null ||
+    bronchodilator.performed ||
+    hasil.acceptableBlows > 0 ||
+    hasil.volumeTimeCurve ||
+    hasil.flowVolumeLoop ||
+    Boolean(hasil.curveNote);
+
+  return adaNilai ? hasil : null;
+}
+
 // ------------------------------------------------------------------
 // Diagnosa otomatis
 // ------------------------------------------------------------------
@@ -219,7 +274,8 @@ app.post('/api/sessions', async (req, res) => {
     const deviceId = String(req.body.deviceId || req.body.device_id || 'SPIRO-01').slice(0, 50);
     const targetPef = predictPef(patient);
 
-    const sessionId = await db.createSession({ patient, deviceId, targetPef });
+    const clinical = normalizeClinical(req.body);
+    const sessionId = await db.createSession({ patient, deviceId, targetPef, clinical });
 
     console.log(
       `[SESI] #${sessionId} dibuat untuk ${patient.name} (target ${targetPef} L/min, ${deviceId})`

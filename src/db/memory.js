@@ -58,7 +58,7 @@ async function getDeviceStatus(deviceId, maxAgeMs = 20000) {
   };
 }
 
-async function createSession({ patient, deviceId, targetPef }) {
+async function createSession({ patient, deviceId, targetPef, clinical }) {
   const now = new Date();
   const patientRow = {
     id: nextId('patient'),
@@ -84,6 +84,8 @@ async function createSession({ patient, deviceId, targetPef }) {
     diagnosis_status: 'idle',
     diagnosis_error: null,
     diagnosis_started_at: null,
+    // Spirometri klinis opsional (diisi petugas; alat hanya mengukur PEF).
+    clinical: clinical ? clone(clinical) : null,
     created_at: now,
     completed_at: null,
   };
@@ -240,6 +242,7 @@ async function getSessionState(id) {
       deviceZoneKey,
       deviceZoneFromDevice: bestAttempt ? bestAttempt.deviceZoneFromDevice : false,
       attemptCount: session.attempt_count,
+      clinical: session.clinical ? clone(session.clinical) : null,
       status: session.status,
       diagnosisStatus: session.diagnosis_status,
       diagnosisError: session.diagnosis_error,

@@ -13,7 +13,8 @@ Dashboard web untuk sistem IoT spirometer (ESP8266) dengan **diagnosa otomatis b
 | **Indikator zona klinis** | Badge utama, tabel, dan warna titik grafik memakai % PEF terhadap target prediksi pasien — hijau ≥80%, kuning 50–79%, merah <50%. Panduan "Cara Membaca Hasil" menyorot zona aktif beserta artinya. |
 | **Pemisahan tiupan otomatis** | Satu tiupan dipisahkan dari tiupan berikutnya berdasarkan jeda waktu **atau** saat tekanan turun kembali ke baseline. Aman untuk alat yang mengirim 1 nilai per tiupan maupun yang streaming. Payload berstatus `status` (dari firmware ESP8266) selalu dihitung sebagai tiupan baru. |
 | **Dua driver database** | `memory` (langsung jalan, tanpa setup) dan `mysql` (Aiven/XAMPP) dengan migrasi otomatis. |
-| **Fallback tanpa API key** | Jika AI tidak tersedia, sistem tetap memberi diagnosa berbasis aturan persentase PEF. |
+| **Spirometri klinis opsional** | Form pasien bisa diisi FVC, FEV1, rasio, data spirogram, dan uji bronkodilator. Server menghitung prediksi/LLN GLI-2012 dan pola; AI menafsirkan keempat domain sesuai buku teks spirometri. Tanpa data ini AI menyatakan "tidak dapat dinilai", bukan mengarang angka. |
+| **Fallback tanpa API key** | Jika AI tidak tersedia, sistem tetap memberi diagnosa berbasis aturan klinis yang sama (PEF saja atau PEF + data klinis). |
 | **Uji tanpa alat (di luar repo ini)** | Dashboard tidak menyediakan mode uji. Pengujian tanpa hardware dilakukan di situs terpisah `https://breathesync-uji-tiup.vercel.app/`, yang memanggil API sungguhan. Tautannya tersedia di footer dashboard. |
 | **Mode simulasi lokal** | Tombol "Simulasi 3 Tiupan" hanya muncul bila `ALLOW_SIMULATE=true`; di produksi dinonaktifkan. |
 | **Laporan PDF ber-template** | Unduh hasil diagnosa memakai template "DIAGNOSA" (Cream Simple Modern Business Studio) — kop berisi judul, logo, kotak nama pasien, dan kaki berisi ketentuan + kontak. |
@@ -78,7 +79,8 @@ smart-spirometry-web/
 ├─ public/logo-spirometry.png # Logo mark (latar transparan) + favicon
 ├─ src/
 │  ├─ config.js              # Pembacaan .env & preset provider AI
-│  ├─ spirometry.js          # Rumus PEF prediksi, zona, IMT
+│  ├─ spirometry.js          # PEF prediksi, zona, IMT, GLI-2012, pola & bronkodilator
+│  ├─ vendor/gli2012/        # Salinan GLI-2012 (MIT, sumber: Automate-Medical/gli2012)
 │  ├─ ai/index.js            # Adapter AI (OpenAI-compatible) + fallback rule
 │  └─ db/
 │     ├─ index.js            # Pemilih driver
@@ -444,6 +446,7 @@ Setiap diagnosa menghasilkan satu objek JSON lengkap (disimpan di kolom
 | `severity` + `severity_basis` | Kategori keparahan dan alasan penetapannya |
 | `summary` | Ringkasan klinis 3-4 kalimat |
 | `interpretation` | `pef_category`, `pattern` (Normal / Obstruktif / Restriktif / Campuran / Tidak dapat disimpulkan), `pattern_reason` |
+| `spirometry` | `availability`, `numbers`, `spirogram`, `bronchodilator`, `pattern_basis`, `possible_diagnoses` — empat domain interpretasi klinis |
 | `quality` | Penilaian teknik meniup + catatan |
 | `qualityMetrics` | Dihitung server, bukan AI: variabilitas %, selisih dua tiupan terbaik %, tren, status ATS/ERS |
 | `possible_conditions` | Daftar `{name, likelihood: Tinggi/Sedang/Rendah, rationale}` |
@@ -463,8 +466,9 @@ mengharuskan pembaca menelusuri seluruh teks:
 2. **Tanda Bahaya** (selalu terlihat, bila ada) — tidak pernah disembunyikan
    di dalam accordion. Bila ada tanda bahaya, "Langkah pertama" otomatis
    diganti pesan keselamatan, apa pun saran yang diberikan model.
-3. **Rincian Laporan** — empat seksi dapat dibuka-tutup: *Penjelasan Hasil*,
-   *Rencana Tindak Lanjut*, *Kualitas Pengukuran*, *Catatan Teknis & Batasan*.
+3. **Rincian Laporan** — lima seksi dapat dibuka-tutup: *Penjelasan Hasil*,
+   *Spirometri Klinis*, *Rencana Tindak Lanjut*, *Kualitas Pengukuran*,
+   *Catatan Teknis & Batasan*.
    Status buka/tutup bertahan walaupun dashboard melakukan polling tiap 1,5 detik.
    Tombol **Buka semua / Tutup semua** tersedia di kanan atas.
 
@@ -483,7 +487,7 @@ dibuka, semua seksi dibuka otomatis dan palet dipaksa ke warna ramah printer;
 setelah selesai, status lipat dikembalikan seperti semula.
 
 | `referral` | `{needed, reason}` |
-| `limitations` | Apa yang tidak dapat disimpulkan dari PEF saja |
+| `limitations` | Apa yang tidak dapat disimpulkan dari data yang tersedia (PEF saja, atau PEF + klinis) |
 | `confidence` | 0-100, keyakinan model |
 
 ### Kualitas teknik (kriteria ATS/ERS)
@@ -497,9 +501,44 @@ Dihitung di `src/spirometry.js` → `analyzeAttempts()`, bukan oleh AI:
 
 Contoh keluaran: `variabilitas 20,7% · 2 terbaik 8,6% · tren meningkat · ATS memenuhi`.
 
+### Interpretasi spirometri klinis (opsional)
+
+Perangkat ESP8266 hanya mengirim satu nilai PEF per tiupan. Agar AI dapat
+menilai spirometri lengkap, petugas mengisi **Data Spirometri Klinis** pada
+form pasien (boleh kosong seluruhnya):
+
+| Input | Keterangan |
+|---|---|
+| `fvc`, `fev1`, `fev1FvcRatio` | Liter, dan rasio dalam % (UI membagi 100 sebelum dikirim) |
+| `ethnicity` | Rujukan GLI-2012; default `SEAsia` untuk populasi Indonesia |
+| `acceptableBlows`, `volumeTimeCurve`, `flowVolumeLoop`, `curveNote` | Kualitas spirogram; minimal 3 manuver yang memenuhi syarat |
+| `bronchodilator.{performed,preFev1,postFev1,preFvc,postFvc}` | Uji reversibilitas sebelum/sesudah obat |
+
+Semua perhitungan dilakukan di server (`src/spirometry.js`), bukan oleh AI:
+
+- **Angka utama:** FVC dan FEV1 dibandingkan dengan prediksi GLI-2012
+  (berdasar usia, jenis kelamin, tinggi, dan suku). Normal ≥80% prediksi;
+  rasio FEV1/FVC dewasa umumnya ≥70%. LLN dan z-score juga disertakan.
+  Berat badan dipakai sebagai IMT — obesitas dapat menurunkan FVC.
+- **Spirogram:** minimal 3 tiupan yang memenuhi syarat, dengan kurva
+  volume-waktu dan flow-volume loop.
+- **Bronkodilator:** positif bila FEV1 dan/atau FVC naik ≥12% **dan**
+  ≥200 mL dari nilai sebelum obat.
+- **Pola:** Normal, Obstruktif (rasio turun), Restriktif (FVC turun, rasio
+  normal/naik), atau Campuran (keduanya turun). Pola ini memaksa
+  `interpretation.pattern` agar AI tidak memberi kesimpulan yang bertentangan.
+
+Bila data klinis tidak diisi, `spirometry.availability = "Tidak tersedia"`
+dan AI dilarang mengarang FVC/FEV1/kurva/reversibilitas. Data lama di
+database tetap terbaca (kolom baru `sessions.clinical_json` ditambahkan lewat
+migrasi otomatis).
+
+Implementasi GLI-2012 disalin ke `src/vendor/gli2012/` dari paket MIT
+`Automate-Medical/gli2012` karena rilis npm-nya gagal dimuat di CommonJS.
+
 ### Catatan klinis penting
 
-- Dashboard hanya menampilkan **zona klinis** (hijau ≥80%, kuning 50–79%, merah <50% dari target prediksi) sebagai badge utama, warna tabel, dan warna titik grafik. Ambang absolut firmware tetap tersimpan di API tetapi tidak ditampilkan, agar tidak tertukar dengan penilaian klinis. Zona ini **tidak** menyebut pola obstruktif/restriktif — penentuan pola ada di `interpretation.pattern` dan tetap bersifat dugaan karena FEV1/FVC tidak diukur.
+- Dashboard hanya menampilkan **zona klinis** (hijau ≥80%, kuning 50–79%, merah <50% dari target prediksi) sebagai badge utama, warna tabel, dan warna titik grafik. Ambang absolut firmware tetap tersimpan di API tetapi tidak ditampilkan, agar tidak tertukar dengan penilaian klinis. Zona ini **tidak** menyebut pola obstruktif/restriktif — penentuan pola ada di `interpretation.pattern`. Tanpa data klinis pola hanya dugaan dari PEF; dengan data klinis pola dihitung dari FVC, FEV1, dan rasio FEV1/FVC memakai aturan di atas.
 - Ambang zona absolut (500/800 L/min) berasal dari firmware dan bersifat **umum**; ia tidak memperhitungkan tinggi badan, usia, atau jenis kelamin. Untuk penilaian per-pasien, selalu pakai zona klinis terhadap target prediksi.
 - Prompt secara eksplisit melarang AI menegakkan diagnosis pasti dan meresepkan obat.
 
@@ -558,7 +597,7 @@ Respons `POST /api/data`:
 | Method | Endpoint | Fungsi |
 |---|---|---|
 | GET | `/api/health` | Status DB, AI, konfigurasi sesi |
-| POST | `/api/sessions` | Buat pasien + sesi baru |
+| POST | `/api/sessions` | Buat pasien + sesi baru; body opsional `clinical: {...}` (lihat bagian spirometri klinis) |
 | GET | `/api/session/active` | Sesi aktif (untuk alat/simulator) |
 | GET | `/api/session/:id/state` | State lengkap (dipolling dashboard) |
 | POST | `/api/data` | Ingest data dari ESP8266 |
@@ -576,7 +615,8 @@ Respons `POST /api/data`:
 ```sql
 patients  (id, name, age, gender ENUM('L','P'), height_cm, weight_kg, created_at)
 sessions  (id, patient_id, device_id, target_pef, pef_best, pct_predicted, zone,
-           attempt_count, status, diagnosis_status, diagnosis_error, created_at, completed_at)
+           attempt_count, status, diagnosis_status, diagnosis_error, clinical_json JSON,
+           created_at, completed_at)
 test_logs (id, session_id, patient_id, device_id, pressure, zone_status, attempt_no, created_at)
 diagnoses (id, session_id, patient_id, provider, model, severity, summary, payload JSON, latency_ms, created_at)
 ```

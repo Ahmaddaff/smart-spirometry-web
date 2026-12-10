@@ -1097,7 +1097,7 @@
 
 <!-- ══════════════ MODAL PASIEN ══════════════ -->
 <div id="modal-pasien" class="modal-mask fixed inset-0 z-50 items-center justify-center bg-[var(--c-overlay)] backdrop-blur-sm p-4">
-  <div class="bg-card border border-line rounded-2xl p-6 w-full max-w-md shadow-2xl">
+  <div class="bg-card border border-line rounded-2xl p-6 w-full max-w-md shadow-2xl max-h-[92vh] overflow-y-auto">
     <div class="flex items-start justify-between mb-1">
       <h2 class="text-lg font-bold text-accent">Data Pasien</h2>
       <button onclick="tutupModal()" id="btn-tutup-modal" class="text-sub hover:text-ink2 text-xl leading-none">&times;</button>
@@ -1135,6 +1135,81 @@
           <input type="number" id="in-berat" min="10" max="300" step="0.1" class="w-full bg-elev2 border border-line rounded-lg px-3 py-2 text-sm text-ink placeholder-sub2 focus:outline-none focus:border-accent" placeholder="65">
         </div>
       </div>
+
+      <details class="bg-elev border border-line rounded-xl overflow-hidden">
+        <summary class="cursor-pointer px-3 py-2.5 text-[12px] font-semibold text-accent list-none flex items-center justify-between gap-2">
+          <span>Data Spirometri Klinis <span class="font-normal text-sub">(opsional)</span></span>
+          <span aria-hidden="true" class="text-sub text-[11px]">Isi jika tersedia ▾</span>
+        </summary>
+        <div class="px-3 pb-3 pt-1 border-t border-line space-y-3">
+          <p class="text-[11px] text-sub2 leading-relaxed">
+            Perangkat hanya mengukur PEF. Isi bagian ini bila hasil spirometri lengkap tersedia, agar AI dapat menilai FVC, FEV1, rasio FEV1/FVC, spirogram, dan bronkodilator.
+          </p>
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label class="block text-[11px] font-semibold text-ink2 mb-1">FVC (L)</label>
+              <input type="number" id="in-fvc" min="0.2" max="10" step="0.01" class="w-full bg-elev2 border border-line rounded-lg px-2 py-1.5 text-xs text-ink" placeholder="4.20">
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-ink2 mb-1">FEV1 (L)</label>
+              <input type="number" id="in-fev1" min="0.2" max="10" step="0.01" class="w-full bg-elev2 border border-line rounded-lg px-2 py-1.5 text-xs text-ink" placeholder="3.80">
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-ink2 mb-1">Rasio (%)</label>
+              <input type="number" id="in-rasio" min="10" max="120" step="0.1" class="w-full bg-elev2 border border-line rounded-lg px-2 py-1.5 text-xs text-ink" placeholder="86">
+            </div>
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-ink2 mb-1">Rujukan populasi</label>
+            <select id="in-etnis" class="w-full bg-elev2 border border-line rounded-lg px-2 py-1.5 text-xs text-ink">
+              <option value="SEAsia">Asia Tenggara (default)</option>
+              <option value="NEAsia">Asia Timur Laut</option>
+              <option value="Caucasian">Kaukasia</option>
+              <option value="AfrAm">Afrika-Amerika</option>
+              <option value="Other">Lainnya</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-ink2 mb-1">Tiupan spirogram yang memenuhi syarat</label>
+            <input type="number" id="in-manuver" min="0" max="50" step="1" class="w-full bg-elev2 border border-line rounded-lg px-2 py-1.5 text-xs text-ink" placeholder="3">
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="flex items-center gap-2 text-[11px] text-ink2">
+              <input type="checkbox" id="in-kurva-vol" class="accent-[var(--c-accent)]"> Kurva volume–waktu
+            </label>
+            <label class="flex items-center gap-2 text-[11px] text-ink2">
+              <input type="checkbox" id="in-kurva-flow" class="accent-[var(--c-accent)]"> Flow–volume loop
+            </label>
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-ink2 mb-1">Catatan kurva <span class="font-normal text-sub2">(opsional)</span></label>
+            <input type="text" id="in-catatan-kurva" maxlength="300" class="w-full bg-elev2 border border-line rounded-lg px-2 py-1.5 text-xs text-ink" placeholder="Mis. puncak ekspirasi melandai">
+          </div>
+          <div class="border-t border-line pt-2.5 space-y-2">
+            <label class="flex items-center gap-2 text-[11px] font-semibold text-ink2">
+              <input type="checkbox" id="in-bronko" class="accent-[var(--c-accent)]" onchange="toggleBronko()"> Uji bronkodilator dilakukan
+            </label>
+            <div id="form-bronko" class="hidden grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[11px] text-sub mb-1">FEV1 sebelum (L)</label>
+                <input type="number" id="in-bd-pre-fev1" min="0.2" max="10" step="0.01" class="w-full bg-elev2 border border-line rounded-lg px-2 py-1.5 text-xs text-ink">
+              </div>
+              <div>
+                <label class="block text-[11px] text-sub mb-1">FEV1 sesudah (L)</label>
+                <input type="number" id="in-bd-post-fev1" min="0.2" max="10" step="0.01" class="w-full bg-elev2 border border-line rounded-lg px-2 py-1.5 text-xs text-ink">
+              </div>
+              <div>
+                <label class="block text-[11px] text-sub mb-1">FVC sebelum (L)</label>
+                <input type="number" id="in-bd-pre-fvc" min="0.2" max="10" step="0.01" class="w-full bg-elev2 border border-line rounded-lg px-2 py-1.5 text-xs text-ink">
+              </div>
+              <div>
+                <label class="block text-[11px] text-sub mb-1">FVC sesudah (L)</label>
+                <input type="number" id="in-bd-post-fvc" min="0.2" max="10" step="0.01" class="w-full bg-elev2 border border-line rounded-lg px-2 py-1.5 text-xs text-ink">
+              </div>
+            </div>
+          </div>
+        </div>
+      </details>
 
       <div class="bg-elev border border-line rounded-xl px-3 py-2.5">
         <p class="text-[12px] text-sub">PEF prediksi dihitung otomatis setelah data disimpan.</p>
@@ -1611,6 +1686,54 @@ function adoptSession(payload) {
 
 /* ───────────────── Buat sesi ───────────────── */
 
+/** Tampilkan/sembunyikan field uji bronkodilator. */
+function toggleBronko() {
+  const box = el('form-bronko');
+  const aktif = el('in-bronko') && el('in-bronko').checked;
+  if (box) box.classList.toggle('hidden', !aktif);
+}
+
+/** Kumpulkan data spirometri klinis hanya bila petugas benar-benar mengisinya. */
+function kumpulkanKlinis() {
+  const angka = (id) => {
+    const node = el(id);
+    if (!node || node.value === '') return null;
+    const n = Number(node.value);
+    return Number.isFinite(n) ? n : null;
+  };
+  const fvc = angka('in-fvc');
+  const fev1 = angka('in-fev1');
+  const rasioPersen = angka('in-rasio');
+  const manuver = angka('in-manuver') || 0;
+  const vol = Boolean(el('in-kurva-vol') && el('in-kurva-vol').checked);
+  const flow = Boolean(el('in-kurva-flow') && el('in-kurva-flow').checked);
+  const catatan = el('in-catatan-kurva') ? el('in-catatan-kurva').value.trim() : '';
+  const bronkoAktif = Boolean(el('in-bronko') && el('in-bronko').checked);
+
+  const klinis = {
+    fvc,
+    fev1,
+    fev1FvcRatio: rasioPersen == null ? null : Math.round((rasioPersen / 100) * 1000) / 1000,
+    ethnicity: el('in-etnis') ? el('in-etnis').value : 'SEAsia',
+    acceptableBlows: manuver,
+    volumeTimeCurve: vol,
+    flowVolumeLoop: flow,
+    curveNote: catatan,
+    bronchodilator: {
+      performed: bronkoAktif,
+      preFev1: bronkoAktif ? angka('in-bd-pre-fev1') : null,
+      postFev1: bronkoAktif ? angka('in-bd-post-fev1') : null,
+      preFvc: bronkoAktif ? angka('in-bd-pre-fvc') : null,
+      postFvc: bronkoAktif ? angka('in-bd-post-fvc') : null,
+    },
+  };
+
+  const ada =
+    fvc != null || fev1 != null || rasioPersen != null || manuver > 0 ||
+    vol || flow || catatan || bronkoAktif;
+  return ada ? klinis : null;
+}
+
 async function buatSesi(event) {
   event.preventDefault();
   const btn = el('btn-submit-pasien');
@@ -1623,6 +1746,7 @@ async function buatSesi(event) {
     heightCm: Number(el('in-tinggi').value),
     weightKg: el('in-berat').value ? Number(el('in-berat').value) : null,
     gender: el('in-gender').value,
+    clinical: kumpulkanKlinis(),
   };
 
   btn.disabled = true;
@@ -1635,6 +1759,7 @@ async function buatSesi(event) {
       body: JSON.stringify(body),
     });
     el('form-pasien').reset();
+    toggleBronko();
     state.sesiSengajaDitutup = false;
     adoptSession(payload);
   } catch (err) {
@@ -2071,6 +2196,7 @@ const LAP_ICON = {
   rencana: '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
   kualitas: '<path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M13.2 2.8a10 10 0 0 1 0 18.4"/><path d="M10.8 2.8a10 10 0 0 0 0 18.4"/>',
   teknis: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
+  klinis: '<path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/>',
 };
 
 /** Buka / tutup semua seksi laporan (dipanggil dari toolbar). */
@@ -2436,6 +2562,7 @@ function renderDiagnosis(data) {
 
   const q = diag.qualityMetrics || {};
   const interp = diag.interpretation || {};
+  const spiro = diag.spirometry || {};
   const fu = diag.follow_up || {};
   const RESULTS = ['segera', 'minggu_1_2', 'jangka_panjang'];
   const jumlahLangkah = RESULTS.reduce((n, k) => n + (fu[k] || []).length, 0)
@@ -2459,6 +2586,9 @@ function renderDiagnosis(data) {
 
   const sevChip = `<span class="chip ${SEV_CLASS[diag.severity] || 'sev-Sedang'}">${escapeHtml(diag.severity)}</span>`;
   const patChip = `<span class="chip ${PATTERN_CLASS[interp.pattern] || 'pat-NA'}">Pola: ${escapeHtml(interp.pattern || '—')}</span>`;
+  const klinisChip = spiro?.availability && spiro.availability !== 'Tidak tersedia'
+    ? '<span class="chip bg-elev2 text-ink2 border border-line">Spirometri klinis: tersedia</span>'
+    : '';
   const zoneChip = `<span class="chip bg-elev2 text-ink2 border border-line">${escapeHtml(s.zoneLabel || '')}</span>`;
   const refChip = diag.referral && diag.referral.needed
     ? '<span class="chip bg-rose-500/15 text-rose-300 border border-rose-500/40">Perlu rujukan</span>'
@@ -2527,9 +2657,35 @@ function renderDiagnosis(data) {
 
   const zonaPendek = { hijau: 'Hijau', kuning: 'Kuning', merah: 'Merah' }[s.zoneKey] || '—';
 
+  // Bagian spirometri klinis: empat domain yang diminta pengguna.
+  const spiroAda = spiro.availability && spiro.availability !== 'Tidak tersedia';
+  const detailKlinis = detail(
+    'klinis',
+    'Spirometri Klinis',
+    spiro.availability || '—',
+    spiroAda
+      ? `<div class="space-y-3">
+          ${sec('1. Parameter Angka Utama', list(spiro.numbers, '•'))}
+          ${sec('2. Grafik Spirogram', `<p class="text-[12px] text-sub leading-relaxed">${escapeHtml(spiro.spirogram || '—')}</p>`)}
+          ${sec('3. Respons Bronkodilator', `<p class="text-[12px] text-sub leading-relaxed">${escapeHtml(spiro.bronchodilator || '—')}</p>`)}
+          ${sec('4. Pola & Kemungkinan Diagnosis', `
+            <p class="text-[13px] font-semibold text-ink mb-1.5">${escapeHtml(spiro.pattern_basis || interp.pattern_reason || '—')}</p>
+            ${list(spiro.possible_diagnoses && spiro.possible_diagnoses.length ? spiro.possible_diagnoses : ['Baca kemungkinan kondisi pada seksi Penjelasan Hasil.'], '›')}
+          `)}
+        </div>`
+      : `<div class="bg-elev border border-line rounded-xl p-3">
+          <p class="text-[13px] text-ink2 leading-relaxed">
+            Data FVC, FEV1, rasio FEV1/FVC, kurva spirogram, dan uji bronkodilator tidak diisi pada sesi ini. Perangkat hanya mengukur PEF, jadi keempat hal tersebut dinyatakan tidak dapat dinilai, bukan dikarang.
+          </p>
+          <p class="text-[12px] text-sub mt-2 leading-relaxed">
+            Untuk analisis lengkap, buat sesi baru dan isi “Data Spirometri Klinis” pada formulir pasien bila hasil spirometri tersedia.
+          </p>
+        </div>`
+  );
+
   box.innerHTML = `
     <div class="flex flex-wrap items-center gap-2 mb-3">
-      ${sevChip}${patChip}${zoneChip}${refChip}
+      ${sevChip}${patChip}${klinisChip}${zoneChip}${refChip}
       <span class="text-[12px] text-sub ml-auto">keyakinan ${diag.confidence}%</span>
     </div>
 
@@ -2605,6 +2761,8 @@ function renderDiagnosis(data) {
         ${sec('Kemungkinan Kondisi', conditions)}
         ${sec('Temuan', list(diag.findings, '•'))}
       </div>`)}
+
+    ${detailKlinis}
 
     ${detail('rencana', 'Rencana Tindak Lanjut', `${jumlahLangkah} langkah`, `
       <div class="space-y-3">

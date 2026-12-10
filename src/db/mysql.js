@@ -125,6 +125,8 @@ async function init() {
   // Penanda kapan diagnosa mulai dikerjakan - dipakai mendeteksi proses
   // yang mati di tengah jalan (umum pada serverless).
   await ensureColumn('sessions', 'diagnosis_started_at', 'diagnosis_started_at TIMESTAMP NULL');
+  // Data spirometri klinis opsional (FVC/FEV1/bronkodilator/kurva).
+  await ensureColumn('sessions', 'clinical_json', 'clinical_json TEXT NULL');
 
   return { driver: 'mysql' };
 }
@@ -164,7 +166,7 @@ async function getDeviceStatus(deviceId, maxAgeMs = 20000) {
   };
 }
 
-async function createSession({ patient, deviceId, targetPef }) {
+async function createSession({ patient, deviceId, targetPef, clinical }) {
   const [res] = await pool.query(
     'INSERT INTO patients (name, age, gender, height_cm, weight_kg) VALUES (?, ?, ?, ?, ?)',
     [patient.name, patient.age, patient.gender, patient.heightCm, patient.weightKg || null]
@@ -172,8 +174,17 @@ async function createSession({ patient, deviceId, targetPef }) {
   const patientId = res.insertId;
 
   const [sess] = await pool.query(
-    'INSERT INTO sessions (patient_id, device_id, target_pef, status, diagnosis_status) VALUES (?, ?, ?, ?, ?)',
-    [patientId, deviceId, targetPef, 'active', 'idle']
+    `INSERT INTO sessions
+       (patient_id, device_id, target_pef, status, diagnosis_status, clinical_json)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [
+      patientId,
+      deviceId,
+      targetPef,
+      'active',
+      'idle',
+      clinical ? JSON.stringify(clinical) : null,
+    ]
   );
 
   return sess.insertId;
@@ -369,6 +380,9 @@ async function getSessionState(id) {
       deviceZoneKey,
       deviceZoneFromDevice: bestAttempt ? bestAttempt.deviceZoneFromDevice : false,
       attemptCount: Number(session.attempt_count),
+      clinical: session.clinical_json
+        ? (() => { try { return JSON.parse(session.clinical_json); } catch { return null; } })()
+        : null,
       status: session.status,
       diagnosisStatus: session.diagnosis_status,
       diagnosisError: session.diagnosis_error,

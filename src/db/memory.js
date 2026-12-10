@@ -84,6 +84,7 @@ async function createSession({ patient, deviceId, targetPef, clinical }) {
     diagnosis_status: 'idle',
     diagnosis_error: null,
     diagnosis_started_at: null,
+    diagnosis_generation: 0,
     blow_phase: 'pre',
     // Spirometri klinis opsional (diisi petugas; alat hanya mengukur PEF).
     clinical: clinical ? clone(clinical) : null,
@@ -261,6 +262,8 @@ async function getSessionState(id) {
       status: session.status,
       diagnosisStatus: session.diagnosis_status,
       diagnosisError: session.diagnosis_error,
+      diagnosisGeneration: session.diagnosis_generation || 0,
+
       createdAt: session.created_at,
       completedAt: session.completed_at,
       patient: patient
@@ -305,20 +308,41 @@ async function claimDiagnosis(sessionId) {
   session.diagnosis_status = 'pending';
   session.diagnosis_started_at = new Date();
   session.diagnosis_error = null;
+  return { generation: session.diagnosis_generation || 0 };
+}
+
+/** Tandai data baru: batalkan klaim lama dan naikkan generation diagnosa. */
+async function invalidateDiagnosis(sessionId) {
+  const session = findSession(sessionId);
+  if (!session) return false;
+  session.diagnosis_status = 'idle';
+  session.diagnosis_error = null;
+  session.diagnosis_started_at = null;
+  session.diagnosis_generation = (session.diagnosis_generation || 0) + 1;
   return true;
 }
 
-async function setDiagnosisStatus(sessionId, status, error) {
+async function setDiagnosisStatus(sessionId, status, error, generation = null) {
   const session = findSession(sessionId);
-  if (!session) return;
+  if (!session) return false;
+  if (generation != null && (session.diagnosis_generation || 0) !== Number(generation)) {
+    return false;
+  }
   session.diagnosis_status = status;
   session.diagnosis_error = error || null;
   session.diagnosis_started_at = null;
+  return true;
 }
 
-async function saveDiagnosis(sessionId, diagnosis) {
+async function saveDiagnosis(sessionId, diagnosis, generation = null) {
   const session = findSession(sessionId);
-  if (!session) return;
+  if (!session) return false;
+  if (generation != null && (session.diagnosis_generation || 0) !== Number(generation)) {
+    console.log(
+      `[DB] sesi #${sessionId} melewati diagnosa usang (generation ${generation} != ${session.diagnosis_generation || 0})`
+    );
+    return false;
+  }
 
   store.diagnoses.push({
     id: nextId('diagnosis'),
@@ -333,6 +357,7 @@ async function saveDiagnosis(sessionId, diagnosis) {
   session.diagnosis_status = 'ready';
   session.diagnosis_error = null;
   session.diagnosis_started_at = null;
+  return true;
 }
 
 async function setBlowPhase(sessionId, phase) {
@@ -392,8 +417,10 @@ module.exports = {
   getActiveSession,
   addSample,
   claimDiagnosis,
+  invalidateDiagnosis,
   setDiagnosisStatus,
   saveDiagnosis,
+
   setBlowPhase,
   completeSession,
   resetSession,

@@ -278,6 +278,7 @@ function gabungkanKlinis(manual, device) {
 async function runDiagnosis(sessionId) {
   const claimed = await db.claimDiagnosis(sessionId);
   if (!claimed) return null;
+  const generation = claimed.generation;
 
   try {
     const state = await db.getSessionState(sessionId);
@@ -293,14 +294,18 @@ async function runDiagnosis(sessionId) {
       attempts: state.attempts,
     });
 
-    await db.saveDiagnosis(sessionId, result);
+    const tersimpan = await db.saveDiagnosis(sessionId, result, generation);
+    if (!tersimpan) {
+      console.log(`[AI] sesi #${sessionId} generation ${generation} usang; hasil dibuang.`);
+      return null;
+    }
     console.log(
       `[AI] sesi #${sessionId} -> ${result.severity} (${result.mode}/${result.provider}, ${result.latencyMs} ms)`
     );
     return result;
   } catch (err) {
     console.error(`[AI] sesi #${sessionId} error:`, err.message);
-    await db.setDiagnosisStatus(sessionId, 'error', err.message);
+    await db.setDiagnosisStatus(sessionId, 'error', err.message, generation);
     return null;
   }
 }
@@ -508,11 +513,11 @@ app.post('/api/data', async (req, res) => {
       forceNewAttempt: Boolean(deviceZone),
     });
 
-    // Bila diagnosis sudah jadi lalu tiupan baru masuk, hitung ulang supaya
-    // angka dan kesimpulan di laporan selalu mengikuti data terbaru.
-    const stateSesudah = await db.getSessionState(sessionId);
-    if (stateSesudah && stateSesudah.session.diagnosisStatus === 'ready') {
-      await db.setDiagnosisStatus(sessionId, 'idle');
+    // Setiap tiupan baru (terutama yang membawa FVC/FEV1/kurva) membatalkan
+    // diagnosa yang sedang berjalan. Tanpa ini, hasil lama bisa menimpa data
+    // klinis yang masuk belakangan, misalnya tiupan keempat dari alat nyata.
+    if (spirometry || result.attemptCount >= config.session.attemptsRequired) {
+      await db.invalidateDiagnosis(sessionId);
     }
 
     maybeTriggerDiagnosis(sessionId, result.attemptCount);
@@ -576,8 +581,8 @@ app.post('/api/session/:id/diagnose', async (req, res) => {
     if (!state) return fail(res, 404, 'Sesi tidak ditemukan.');
     if (!state.attempts.length) return fail(res, 400, 'Belum ada data tiupan.');
 
-    // Paksa status kembali ke idle agar bisa diklaim ulang
-    await db.setDiagnosisStatus(req.params.id, 'idle', null);
+    // Analisa ulang manual harus memenangkan proses lama yang masih pending.
+    await db.invalidateDiagnosis(req.params.id);
     const result = await runDiagnosis(req.params.id);
     if (!result) return fail(res, 502, 'Diagnosa gagal dijalankan.');
 
@@ -661,11 +666,9 @@ app.post('/api/simulate', async (req, res) => {
       });
     }
 
-    // Sama seperti /api/data: hitung ulang bila diagnosis lama sudah jadi.
-    const stateSesudah = await db.getSessionState(sessionId);
-    if (stateSesudah && stateSesudah.session.diagnosisStatus === 'ready') {
-      await db.setDiagnosisStatus(sessionId, 'idle');
-    }
+    // Sama seperti /api/data: tiupan simulasi baru membatalkan diagnosa lama
+    // atau yang masih berjalan supaya laporan memakai data terakhir.
+    await db.invalidateDiagnosis(sessionId);
 
     maybeTriggerDiagnosis(sessionId, last ? last.attemptCount : 0);
 

@@ -142,8 +142,12 @@ async function init() {
   await ensureColumn('test_logs', 'curve_json', 'curve_json LONGTEXT NULL');
   await ensureColumn('test_logs', 'phase', "phase VARCHAR(10) DEFAULT 'pre'");
   await ensureColumn('sessions', 'blow_phase', "blow_phase VARCHAR(10) DEFAULT 'pre'");
+  // Token diagnosa naik setiap kali ada data tiupan baru. Dipakai supaya
+  // hasil AI lama yang masih berjalan tidak menimpa analisis data terbaru.
+  await ensureColumn('sessions', 'diagnosis_generation', 'diagnosis_generation INT NOT NULL DEFAULT 0');
 
   return { driver: 'mysql' };
+
 }
 
 async function health() {
@@ -423,8 +427,10 @@ async function getSessionState(id) {
         : null,
       status: session.status,
       diagnosisStatus: session.diagnosis_status,
+      diagnosisGeneration: Number(session.diagnosis_generation) || 0,
       diagnosisError: session.diagnosis_error,
       createdAt: session.created_at,
+
       completedAt: session.completed_at,
       patient: {
         id: session.patient_id,
@@ -443,6 +449,7 @@ async function getSessionState(id) {
 async function claimDiagnosis(sessionId) {
   // Boleh diklaim bila belum pernah jalan, gagal sebelumnya, atau status
   // "pending" sudah menggantung lebih dari 60 detik (proses mati di tengah).
+  // generation dikembalikan agar pemanggil bisa menolak hasil usang.
   const [res] = await pool.query(
     `UPDATE sessions
         SET diagnosis_status = 'pending',
@@ -455,40 +462,107 @@ async function claimDiagnosis(sessionId) {
                        OR diagnosis_started_at < NOW() - INTERVAL 60 SECOND)) )`,
     [sessionId]
   );
+  if (!res.affectedRows) return null;
+
+  const [rows] = await pool.query(
+    'SELECT diagnosis_generation FROM sessions WHERE id = ? LIMIT 1',
+    [sessionId]
+  );
+  return { generation: Number(rows[0]?.diagnosis_generation) || 0 };
+}
+
+/** Tandai data baru: batalkan klaim lama dan naikkan generation diagnosa. */
+async function invalidateDiagnosis(sessionId) {
+  const [res] = await pool.query(
+    `UPDATE sessions
+        SET diagnosis_status = 'idle',
+            diagnosis_error = NULL,
+            diagnosis_started_at = NULL,
+            diagnosis_generation = diagnosis_generation + 1
+      WHERE id = ?`,
+    [sessionId]
+  );
   return res.affectedRows > 0;
 }
 
-async function setDiagnosisStatus(sessionId, status, error) {
+async function setDiagnosisStatus(sessionId, status, error, generation = null) {
+  const [rows] = await pool.query(
+    'SELECT diagnosis_generation FROM sessions WHERE id = ? LIMIT 1',
+    [sessionId]
+  );
+  if (!rows.length) return false;
+
+  const currentGeneration = Number(rows[0].diagnosis_generation) || 0;
+  if (generation != null && Number(generation) !== currentGeneration) return false;
+
   await pool.query(
     'UPDATE sessions SET diagnosis_status = ?, diagnosis_error = ?, diagnosis_started_at = NULL WHERE id = ?',
     [status, error ? String(error).slice(0, 1000) : null, sessionId]
   );
+  return true;
 }
 
-async function saveDiagnosis(sessionId, diagnosis) {
-  const [rows] = await pool.query('SELECT patient_id FROM sessions WHERE id = ? LIMIT 1', [
-    sessionId,
-  ]);
-
-  await pool.query(
-    `INSERT INTO diagnoses (session_id, patient_id, provider, model, severity, summary, payload, latency_ms)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      sessionId,
-      rows[0] ? rows[0].patient_id : null,
-      diagnosis.provider,
-      diagnosis.model,
-      diagnosis.severity,
-      diagnosis.summary,
-      JSON.stringify(diagnosis),
-      diagnosis.latencyMs || null,
-    ]
-  );
-
-  await pool.query(
-    `UPDATE sessions SET diagnosis_status = 'ready', diagnosis_error = NULL, diagnosis_started_at = NULL WHERE id = ?`,
+async function saveDiagnosis(sessionId, diagnosis, generation = null) {
+  const [rows] = await pool.query(
+    'SELECT patient_id, diagnosis_generation FROM sessions WHERE id = ? LIMIT 1',
     [sessionId]
   );
+  if (!rows.length) return false;
+
+  // Jika tiupan baru masuk saat AI masih berjalan, generation berubah dan
+  // hasil lama ini sengaja dibuang supaya tidak menimpa data terbaru.
+  const currentGeneration = Number(rows[0].diagnosis_generation) || 0;
+  if (generation != null && Number(generation) !== currentGeneration) {
+    console.log(
+      `[DB] sesi #${sessionId} melewati diagnosa usang (generation ${generation} != ${currentGeneration})`
+    );
+    return false;
+  }
+
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    await connection.query(
+    `INSERT INTO diagnoses (session_id, patient_id, provider, model, severity, summary, payload, latency_ms)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        sessionId,
+        rows[0].patient_id || null,
+        diagnosis.provider,
+        diagnosis.model,
+        diagnosis.severity,
+        diagnosis.summary,
+        JSON.stringify(diagnosis),
+        diagnosis.latencyMs || null,
+      ]
+    );
+
+    // Update status hanya jika generation masih sama. Ini menutup celah
+    // antara pengecekan awal dan INSERT ketika tiupan baru masuk bersamaan.
+    const [updated] = await connection.query(
+      `UPDATE sessions
+          SET diagnosis_status = 'ready',
+              diagnosis_error = NULL,
+              diagnosis_started_at = NULL
+        WHERE id = ? AND diagnosis_generation = ?`,
+      [sessionId, currentGeneration]
+    );
+    if (!updated.affectedRows) {
+      await connection.rollback();
+      console.log(
+        `[DB] sesi #${sessionId} generation berubah saat menyimpan; hasil dibuang.`
+      );
+      return false;
+    }
+
+    await connection.commit();
+    return true;
+  } catch (err) {
+    await connection.rollback();
+    throw err;
+  } finally {
+    connection.release();
+  }
 }
 
 async function setBlowPhase(sessionId, phase) {
@@ -542,9 +616,11 @@ module.exports = {
   getActiveSession,
   addSample,
   claimDiagnosis,
+  invalidateDiagnosis,
   setDiagnosisStatus,
   saveDiagnosis,
   setBlowPhase,
+
   completeSession,
   resetSession,
   listSessions,

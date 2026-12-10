@@ -541,11 +541,47 @@ dari sampel tersebut, dan AI memakai angkanya untuk keempat domain diagnosa.
 | `samples[].f` | L/detik | Aliran sesaat |
 | `samples[].v` | liter | Volume kumulatif sesaat |
 
-`volumeScale` di firmware mengubah akumulasi internal (mL) menjadi liter.
-Nilai bawaan `0.001` adalah titik awal; **kalibrasi ulang dengan spirometer
-referensi diperlukan** agar angka absolut FVC/FEV1 akurat. Sampel maksimal
-80 titik (~16 detik), melebihi batas manuver 15 detik ATS/ERS untuk dewasa.
-Firmware lama yang hanya mengirim PEF tetap diterima.
+#### Kalibrasi sensor aliran air (tanpa kompilasi ulang)
+
+Sensor ini dirancang untuk **air**, bukan udara. Udara jauh lebih ringan
+sehingga turbin berputar lebih lambat — kalibrasi pabrik air (450 pulsa/L)
+hampir selalu membuat hasil napas terbaca **terlalu rendah**. Karena itu
+nilai awal firmware diset untuk udara: `PPL = 260` pulsa/L dan
+`PEF gain = 1,55`.
+
+Kalibrasi bisa diubah langsung lewat **Serial Monitor 115200 baud** dan
+tersimpan permanen di EEPROM (tetap ada setelah board dimatikan):
+
+| Perintah | Fungsi |
+|---|---|
+| `PPL=260` | Set pulsa per liter. **Kecilkan** bila FVC/PEF terbaca kecil; **besarkan** bila terlalu besar. Rentang 50–3000. |
+| `PEF=1.55` | Set pengali PEF. **Naikkan** bila tiupan kuat masih masuk Zona Merah. Rentang 0,2–8. |
+| `CAL?` | Tampilkan kalibrasi + statistik tiupan terakhir (pulsa, volume, PEF, durasi). |
+| `CALRESET` | Kembalikan ke nilai awal udara (260 / 1,55). |
+
+Setiap selesai tiupan, firmware otomatis mencetak baris seperti:
+
+```
+[TIUP] pulsa=390 volume=1.500 L PEF=755.0 L/m dur=5971 ms
+```
+
+**Alur kalibrasi yang disarankan:**
+
+1. Tiup sekuat tenaga, lalu kirim `CAL?` di Serial Monitor.
+2. Baca `PEF` yang tercetak. Bila masih < 500 (Merah) padahal tiupan sudah
+   maksimal, naikkan pengali, misalnya `PEF=2.0`, lalu tiup lagi.
+3. Bila volume FVC terlihat jauh lebih kecil dari perkiraan (misalnya < 1 L
+   pada orang dewasa), turunkan `PPL`, misalnya `PPL=200`.
+4. Ulangi sampai PEF tiupan maksimal berada di Zona Hijau (> 800) dan FVC
+   mendekati nilai wajar (~3–5 L untuk dewasa).
+
+Catatan: PEF adalah nilai **relatif** turunan volume (ambang 500/800 L/menit
+dipertahankan agar konsisten dengan firmware lama). Sensor aliran air tidak
+dirancang untuk puncak 600 L/menit napas manusia; untuk PEF absolut
+diperlukan sensor tekanan diferensial. FVC/FEV1/rasio dikirim dalam liter
+dan memakai kalibrasi pulsa ini. Sampel maksimal 80 titik (~16 detik),
+melebihi batas 15 detik ATS/ERS untuk dewasa. Firmware lama yang hanya
+mengirim PEF tetap diterima.
 
 #### Kompilasi firmware lewat Arduino CLI
 
@@ -569,12 +605,24 @@ Catatan Windows: letakkan direktori data Arduino CLI di path **tanpa spasi**
 (mis. `C:/wb-arduino/data`). Path mengandung spasi bisa membuat toolchain
 GCC gagal menemukan `bits/c++config.h` walaupun board sudah ter-install.
 
-Tampilan LCD I2C juga diperbarui: splash **BreatheSync — Smart Spirometry**
-dengan bar pengisian, animasi bar saat menghubungkan WiFi, teks standby
-“Siap mengukur” dengan panah berjalan, bar level saat meniup, serta hasil
-yang bergantian antara angka PEF dan pesan singkat (“Aliran udara OK”,
-“Perlu perhatian”, “Segera ke dokter”). Delapan custom character dipakai
-untuk bar, jadi tidak menambah library.
+Tampilan LCD I2C juga diperbarui dengan animasi yang lebih hidup dan jeda
+baca yang lebih lama:
+
+- **Splash:** judul “BreatheSync” diketik satu per satu, lalu bar penuh
+  terisi sebelum menampilkan “Smart Spirometry”.
+- **WiFi:** ikon petir/jantung bergantian dengan bar progres saat
+  menghubungkan.
+- **Standby:** animasi napas — bar naik-turun, jantung berdenyut pelan,
+  panah berjalan (diganti tiap ~450 ms).
+- **Saat meniup:** bar level + angka PEF dan Volume bergantian tiap
+  ~2 detik (lebih lama dari sebelumnya).
+- **Hasil:** tiga halaman masing-masing **~3,2 detik** — (1) zona + PEF,
+  (2) FVC + FEV1, (3) rasio + pesan (“Aliran udara OK”, “Perlu perhatian”,
+  “Segera ke dokter”) — lengkap dengan penanda halaman dan garis progres.
+  Total hasil tampil ~9,6 detik sebelum kembali ke standby.
+
+Enam custom character dipakai untuk bar, plus ikon jantung dan petir, jadi
+tidak menambah library.
 
 Untuk uji bronkodilator dari alat: tiup 3 kali pada fase **Sebelum obat**,
 pilih **Sesudah obat** di panel "Progres Tiupan" (`POST /api/session/:id/phase`),
@@ -755,7 +803,14 @@ Jangan pernah menaruh `.env` di repo — Vercel membaca dari Environment Variabl
 
 ## Catatan Penting
 
-- **Bukan alat diagnosis medis.** Alat hanya mengukur PEF, tidak mengukur FEV1/FVC. Prompt AI dibatasi agar tidak menyimpulkan penyakit pasti dan tidak memberi resep.
+- **Bukan alat diagnosis medis.** Firmware terbaru mengukur PEF, FVC, FEV1,
+  rasio, dan kurva sekaligus; namun akurasi absolut FVC/FEV1 sangat bergantung
+  pada kalibrasi sensor aliran air. Prompt AI dibatasi agar tidak menyimpulkan
+  penyakit pasti dan tidak memberi resep.
+- **Race condition diagnosa:** setiap tiupan baru (khususnya yang membawa
+  FVC/FEV1/kurva) menaikkan `diagnosis_generation` dan membatalkan proses
+  diagnosa yang masih `pending`. Hasil lama dengan generation berbeda dibuang,
+  jadi laporan selalu memakai data terakhir dari alat.
 - `POST /api/data` **belum punya autentikasi**. Untuk produksi, tambahkan API key per device (mis. header `X-Device-Key`) agar data tidak bisa disuntik pihak lain.
 - Matikan `ALLOW_SIMULATE=false` saat deploy publik.
 - Diagnosa berjalan di background, jadi pada serverless proses bisa terhenti

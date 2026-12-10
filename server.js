@@ -216,9 +216,11 @@ function deviceClinicalFromAttempts(state) {
   const terbaik = (field, arr) => arr.reduce((best, a) => (a[field] > best[field] ? a : best), arr[0]);
   const bestFvc = terbaik('fvc', valid);
   const bestFev1 = terbaik('fev1', valid);
-  const ratio =
-    bestFev1.fev1FvcRatio || bestFvc.fev1FvcRatio ||
-    Math.round((bestFev1.fev1 / bestFvc.fvc) * 1000) / 1000;
+  // Rasio WAJIB dihitung ulang dari FVC terbaik dan FEV1 terbaik.
+  // Memakai fev1_fvc_ratio dari salah satu tiupan itu SALAH bila FVC dan
+  // FEV1 berasal dari tiupan berbeda: tiupan pendek bisa punya rasio 1,00
+  // walaupun FEV1 sesungguhnya jauh di bawah FVC terbaik pasien.
+  const ratio = Math.round((bestFev1.fev1 / bestFvc.fvc) * 1000) / 1000;
 
   const berkurva = valid.filter((a) => Array.isArray(a.samples) && a.samples.length >= 2);
   const layak = valid.filter((a) => Number(a.durationMs) >= 1000);

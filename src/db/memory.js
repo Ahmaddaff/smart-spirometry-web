@@ -190,6 +190,15 @@ async function addSample({ sessionId, deviceId, pressure, deviceZone, gapSeconds
   };
 }
 
+function syncPefSummary(sessionId, pefBest, pct, zone) {
+  const s = store.sessions.find((row) => row.id === sessionId);
+  if (!s) return false;
+  s.pef_best = pefBest;
+  s.pct_predicted = pct;
+  s.zone = zone;
+  return true;
+}
+
 async function getSessionState(id) {
   const session = findSession(id);
   if (!session) return null;
@@ -255,6 +264,11 @@ async function getSessionState(id) {
     ? percentOfPredicted(pefBestEfektif, session.target_pef)
     : session.pct_predicted;
   const zoneEfektif = zoneFromPercent(pctEfektif);
+
+  // Samakan dengan driver MySQL: ringkasan sesi ikut nilai terkalibrasi.
+  if (bestAttempt && Math.abs(session.pef_best - pefBestEfektif) > 0.01) {
+    syncPefSummary(session.id, pefBestEfektif, pctEfektif, zoneEfektif.label);
+  }
 
   return {
     session: {
@@ -433,6 +447,7 @@ module.exports = {
   invalidateDiagnosis,
   setDiagnosisStatus,
   saveDiagnosis,
+  syncPefSummary,
 
   setBlowPhase,
   completeSession,

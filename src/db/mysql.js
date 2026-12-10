@@ -421,6 +421,17 @@ async function getSessionState(id) {
   const zone = zoneFromPercent(pct);
   const deviceZoneKey = bestAttempt ? bestAttempt.deviceZoneKey : null;
 
+  // Data lama firmware menyimpan PEF turunan volume yang membengkak.
+  // Tulis ulang ringkasan sekali saja agar tabel sessions dan /api/sessions
+  // sejalan dengan angka yang tampil di dashboard.
+  if (bestAttempt && Math.abs(Number(session.pef_best) - pefBestEfektif) > 0.01) {
+    try {
+      await syncPefSummary(id, pefBestEfektif, pct, zone.label);
+    } catch (err) {
+      console.error('[PEF] gagal menyelaraskan ringkasan sesi:', err.message);
+    }
+  }
+
   return {
     session: {
       id: session.id,
@@ -458,6 +469,18 @@ async function getSessionState(id) {
     attempts,
     diagnosis,
   };
+}
+
+/**
+ * Tulis balik ringkasan PEF yang sudah dikalibrasi ke baris sesi.
+ * Hanya dipanggil bila nilai tersimpan masih angka lama, supaya daftar sesi
+ * (/api/sessions) dan database tidak menampilkan capaian 200%+ lagi.
+ */
+async function syncPefSummary(sessionId, pefBest, pct, zone) {
+  await pool.query(
+    `UPDATE sessions SET pef_best = ?, pct_predicted = ?, zone = ? WHERE id = ?`,
+    [pefBest, pct, zone, sessionId]
+  );
 }
 
 async function claimDiagnosis(sessionId) {
@@ -634,6 +657,7 @@ module.exports = {
   setDiagnosisStatus,
   saveDiagnosis,
   setBlowPhase,
+  syncPefSummary,
 
   completeSession,
   resetSession,

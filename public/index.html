@@ -234,6 +234,15 @@
   .info-wrap.terbuka .info-bubble {
     opacity: 1; visibility: visible; pointer-events: auto; transform: translateY(0);
   }
+  /* Bubble tertutup harus benar-benar keluar dari layout. visibility:hidden
+     saja masih menyisakan kotak di tepi kanan dan memicu scroll horizontal. */
+  .info-bubble { display: none; }
+  .info-wrap:hover .info-bubble,
+  .info-wrap:focus-within .info-bubble,
+  .info-wrap.terbuka .info-bubble,
+  .info-teks:hover .info-bubble,
+  .info-teks:focus-within .info-bubble,
+  .info-teks.terbuka .info-bubble { display: block; }
 
   /* ── Chip status ──────────────────────────────────────────── */
   .chip { display:inline-flex; align-items:center; gap:.35rem; padding:.28rem .65rem; border-radius:9999px; font-size:.75rem; font-weight:700; letter-spacing:.01em; }

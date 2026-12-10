@@ -461,19 +461,30 @@ async function assessClinicalSpirometry({ patient, clinical }) {
 
   const spirogram = evaluateSpirogram(c);
   const bronchodilator = evaluateBronchodilator(c.bronchodilator);
+  const keparahan = c.rasioTidakValid === true
+    ? 'Tidak dapat dinilai'
+    : clinicalSeverityFromFev1(nilai.fev1Pct);
 
   let klasifikasi = {
     pattern: 'Tidak dapat dinilai',
     reason: 'FVC dan FEV1 belum keduanya tersedia, sehingga pola tidak dapat ditentukan.',
     lowFvc: false, lowFev1: false, lowRatio: false,
   };
-  if (fvc && fev1 && ratio) {
+  if (fvc && fev1 && ratio && c.rasioTidakValid !== true) {
     klasifikasi = classifyPattern({
       fvcPct: nilai.fvcPct,
       fev1Pct: nilai.fev1Pct,
       ratioValue: ratio,
       ratioLln: reference.ratio ? reference.ratio.lln : null,
     });
+  } else if (c.rasioTidakValid === true) {
+    klasifikasi = {
+      pattern: 'Tidak dapat dinilai',
+      reason:
+        'Kurva volume-waktu dari sensor aliran air belum plateau, sehingga FEV1 detik pertama tidak valid. ' +
+        'Rasio dan pola tidak dipakai untuk menyimpulkan penyakit; ulangi dengan spirometer yang responsnya cepat.',
+      lowFvc: false, lowFev1: false, lowRatio: false,
+    };
   }
 
   const temuan = [];
@@ -492,7 +503,7 @@ async function assessClinicalSpirometry({ patient, clinical }) {
     bronchodilator,
     pattern: klasifikasi.pattern,
     patternReason: klasifikasi.reason,
-    severity: clinicalSeverityFromFev1(nilai.fev1Pct),
+    severity: keparahan,
     findings: temuan,
     limitations: [
       reference.ageClamped ? 'Usia di luar rentang rujukan GLI-2012 (3-95 tahun); prediksi dihitung dengan usia terdekat.' : null,

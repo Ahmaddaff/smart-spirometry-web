@@ -290,7 +290,7 @@ function arr(value, max = 4) {
   return [];
 }
 
-const SEVERITIES = ['Normal', 'Ringan', 'Sedang', 'Berat', 'Sangat Berat'];
+const SEVERITIES = ['Normal', 'Ringan', 'Sedang', 'Berat', 'Sangat Berat', 'Tidak dapat dinilai'];
 const PATTERNS = [
   'Normal',
   'Obstruktif',

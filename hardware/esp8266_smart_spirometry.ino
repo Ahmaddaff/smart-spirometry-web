@@ -275,7 +275,7 @@ void sendHeartbeat() {
 // LCD — kartu karakter, animasi, dan tampilan hasil
 // =============================================================================
 
-// 0..5 = batang naik, 6 = ikon jantung, 7 = ikon petir
+// 0..5 = batang naik (satu-satunya elemen animasi)
 byte barChars[6][8] = {
   {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1F},
   {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1F, 0x1F},
@@ -284,8 +284,6 @@ byte barChars[6][8] = {
   {0x00, 0x00, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F},
   {0x1F, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F},
 };
-byte heartChar[8] = {0x00, 0x0A, 0x1F, 0x1F, 0x1F, 0x0E, 0x04, 0x00};
-byte boltChar[8]  = {0x01, 0x01, 0x03, 0x1F, 0x0E, 0x04, 0x04, 0x00};
 
 unsigned long lastIdleAnim = 0;
 bool showingResult = false;
@@ -310,73 +308,47 @@ void tulisBaris(int baris, String teks) {
   for (int i = teks.length(); i < 16; i++) lcd.print(' ');
 }
 
-/** Efek mengetik + bar yang terisi saat board menyala. */
+/** Splash sederhana: judul diam, satu garis yang terisi. */
 void lcdSplash() {
   lcd.clear();
-  String judul = " BreatheSync ";
-  for (int i = 1; i <= (int)judul.length(); i++) {
-    tulisBaris(0, judul.substring(0, i));
-    delay(45);
-  }
+  tulisBaris(0, " BreatheSync ");
   for (int i = 0; i < 16; i++) {
     lcd.setCursor(i, 1);
     lcd.write((byte)5);
-    delay(35);
+    delay(40);
   }
   tulisBaris(1, "Smart Spirometry");
-  delay(700);
+  delay(800);
   lcd.clear();
 }
 
-/** Spinner + bar saat menunggu Wi-Fi. */
+/** WiFi: teks diam + satu titik berjalan. */
 void lcdAnimasiWifi(int langkah) {
   tulisBaris(0, "Menghubungkan");
-  lcd.setCursor(0, 1);
-  lcd.write((byte)((langkah % 2) ? 7 : 6));
-  lcd.print(" WiFi ");
-  int level = (langkah / 2) % 6;
-  for (int i = 0; i < 9; i++) lcd.write((byte)(i <= level ? 5 : 0));
+  lcd.setCursor((langkah % 12) + 2, 1);
+  lcd.write((byte)5);
 }
 
-/** Animasi napas: batang naik-turun, jantung berdenyut, panah berjalan. */
+/** Standby: teks diam + satu garis napas yang naik-turun. */
 void lcdIdleAnim() {
   static int pos = 0;
-  pos = (pos + 1) % 14;
-  tulisBaris(0, "Siap mengukur ");
-  // Jantung "berdenyut": sesekali diganti spasi agar terlihat berkedip pelan.
-  lcd.setCursor(14, 0);
-  lcd.write((byte)((pos % 7 == 0) ? ' ' : 6));
-
-  int level = (pos < 7) ? pos : (13 - pos);  // 0..6 naik lalu turun
+  pos = (pos + 1) % 12;
+  int level = (pos < 6) ? pos : (11 - pos);  // 0..5..0
+  tulisBaris(0, "Siap mengukur");
   lcd.setCursor(0, 1);
-  lcd.write((byte)7);
-  lcd.print(" ");
-  for (int i = 0; i < level; i++) lcd.write((byte)5);
-  for (int i = level; i < 7; i++) lcd.print('.');
-  lcd.setCursor(14, 1);
-  lcd.print('>');
+  for (int i = 0; i < 6; i++) {
+    lcd.write((byte)(i <= level ? 5 : 0));
+  }
+  lcd.print("  Tiup ->");
 }
 
-/** Saat meniup: level batang + PEF/Volume bergantian tiap ~2 detik. */
+/** Meniup: teks diam + satu level batang, angka tidak berkedip. */
 void lcdMeniup(float peak, float volume) {
-  int level = (int)constrain(peak / 125.0f, 1.0f, 8.0f);
-  tulisBaris(0, "Meniup ");
+  int level = (int)constrain(peak / 240.0f, 1.0f, 6.0f);
+  tulisBaris(0, "Meniup");
   lcd.setCursor(8, 0);
-  for (int i = 0; i < 6; i++) {
-    lcd.write((byte)(i < ((level * 6) / 8) ? 5 : 0));
-  }
-
-  static unsigned long lastToggle = 0;
-  static bool showVolume = false;
-  if (millis() - lastToggle > 2000UL) {
-    lastToggle = millis();
-    showVolume = !showVolume;
-  }
-  if (showVolume) {
-    tulisBaris(1, "Volume " + String(volume, 2) + " L");
-  } else {
-    tulisBaris(1, "PEF " + String((int)peak) + " L/m");
-  }
+  lcd.write((byte)(level - 1));
+  tulisBaris(1, "PEF " + String((int)peak) + " L/m");
 }
 
 /** Simpan hasil dan mulai siklus tiga halaman. */
@@ -393,7 +365,7 @@ void lcdMulaiHasil(String zona, String pesan, int pef, float fvc, float fev1, fl
   lcd.clear();
 }
 
-/** Tiga halaman hasil, masing-masing ±3,2 detik, dengan garis progres. */
+/** Hasil: tiga halaman tenang, masing-masing ±3,2 detik. */
 void lcdAnimasiHasil(unsigned long now) {
   if (!showingResult) return;
   unsigned long elapsed = now - hasilMulai;
@@ -406,31 +378,20 @@ void lcdAnimasiHasil(unsigned long now) {
   }
 
   if (halaman == 0) {
-    tulisBaris(0, "HASIL " + hasilZona);
+    tulisBaris(0, hasilZona);
     tulisBaris(1, "PEF " + String(hasilPef) + " L/m");
   } else if (halaman == 1) {
-    tulisBaris(0, "FVC  " + String(hasilFvc, 2) + " L");
+    tulisBaris(0, "FVC " + String(hasilFvc, 2) + " L");
     tulisBaris(1, "FEV1 " + String(hasilFev1, 2) + " L");
   } else {
     tulisBaris(0, "RASIO " + String(hasilRatio * 100.0f, 0) + "%");
     tulisBaris(1, hasilPesan);
   }
-
-  // Indikator halaman di pojok kanan atas (1/3, 2/3, 3/3).
-  lcd.setCursor(15, 0);
-  lcd.print((char)('1' + halaman));
-
-  // Garis progres di pojok kanan bawah.
-  unsigned long within = elapsed % HASIL_PER_HALAMAN_MS;
-  int progres = (int)(within * 6UL / HASIL_PER_HALAMAN_MS);
-  if (progres > 5) progres = 5;
-  lcd.setCursor(15, 1);
-  lcd.write((byte)progres);
 }
 
 void lcdShowWifi(bool connected) {
   tulisBaris(0, connected ? "WiFi TERHUBUNG" : "WiFi TERPUTUS");
-  tulisBaris(1, "Siap mengukur ");
+  tulisBaris(1, "Siap mengukur");
   showingResult = false;
   lastIdleAnim = 0;
 }
@@ -528,8 +489,6 @@ void setup() {
   lcd.begin(16, 2);
   lcd.backlight();
   for (byte i = 0; i < 6; i++) lcd.createChar(i, barChars[i]);
-  lcd.createChar(6, heartChar);
-  lcd.createChar(7, boltChar);
   lcdSplash();
   tulisBaris(0, "Menghubungkan");
 

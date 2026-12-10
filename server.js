@@ -227,6 +227,30 @@ function deviceClinicalFromAttempts(state) {
   const pre = valid.filter((a) => a.phase !== 'post');
   const post = valid.filter((a) => a.phase === 'post');
 
+  // Sensor air punya inersia: turbin baru berputar stabil setelah sekitar
+  // 1-2 detik, sehingga volume pada detik pertama kecil secara artifisial.
+  // Bila kurva masih naik di akhir manuver, rasio FEV1/FVC tidak valid untuk
+  // klasifikasi pola. Tandai supaya AI dilarang menyimpulkan penyakit berat.
+  const kurvaTerbaik = berkurva.reduce(
+    (best, a) => (!best || a.samples.length > best.samples.length ? a : best),
+    null
+  );
+  let rasioTidakValid = false;
+  let keteranganKurva = '';
+  if (kurvaTerbaik) {
+    const s = kurvaTerbaik.samples;
+    const akhir = s[s.length - 1].v;
+    const sebelum = s[Math.max(0, s.length - 5)].v;
+    const masihNaik = akhir > 0 && (akhir - sebelum) / akhir > 0.05;
+    const durasiPanjang = Number(kurvaTerbaik.durationMs) >= 4000;
+    rasioTidakValid = masihNaik || durasiPanjang;
+    if (rasioTidakValid) {
+      keteranganKurva =
+        ' Kurva volume-waktu belum mencapai plateau (masih naik di akhir tiupan / durasi >4 detik). ' +
+        'Pada sensor aliran air ini, FEV1 detik pertama tidak dapat dipakai untuk menilai pola obstruktif/restriktif.';
+    }
+  }
+
   const bronchodilator = { performed: false };
   if (post.length && pre.length) {
     bronchodilator.performed = true;
@@ -249,8 +273,9 @@ function deviceClinicalFromAttempts(state) {
     volumeTimeCurve: berkurva.length >= 3,
     flowVolumeLoop: berkurva.length >= 3,
     curveNote: berkurva.length
-      ? `${berkurva.length} tiupan alat mengirim kurva (total ${berkurva.reduce((n, a) => n + a.samples.length, 0)} titik). Angka volume bergantung kalibrasi sensor alat.`
-      : 'Perangkat mengirim angka FVC/FEV1 tanpa sampel kurva.',
+      ? `${berkurva.length} tiupan alat mengirim kurva (total ${berkurva.reduce((n, a) => n + a.samples.length, 0)} titik). Angka volume bergantung kalibrasi sensor alat.${keteranganKurva}`
+      : `Perangkat mengirim angka FVC/FEV1 tanpa sampel kurva.${keteranganKurva}`,
+    rasioTidakValid,
     bronchodilator,
     source: 'device',
   };
@@ -269,6 +294,7 @@ function gabungkanKlinis(manual, device) {
     volumeTimeCurve: device.volumeTimeCurve,
     flowVolumeLoop: device.flowVolumeLoop,
     curveNote: device.curveNote,
+    rasioTidakValid: device.rasioTidakValid === true,
     source: 'device',
   });
   hasil.bronchodilator = device.bronchodilator.performed

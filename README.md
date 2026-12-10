@@ -569,6 +569,13 @@ Catatan Windows: letakkan direktori data Arduino CLI di path **tanpa spasi**
 (mis. `C:/wb-arduino/data`). Path mengandung spasi bisa membuat toolchain
 GCC gagal menemukan `bits/c++config.h` walaupun board sudah ter-install.
 
+Tampilan LCD I2C juga diperbarui: splash **BreatheSync — Smart Spirometry**
+dengan bar pengisian, animasi bar saat menghubungkan WiFi, teks standby
+“Siap mengukur” dengan panah berjalan, bar level saat meniup, serta hasil
+yang bergantian antara angka PEF dan pesan singkat (“Aliran udara OK”,
+“Perlu perhatian”, “Segera ke dokter”). Delapan custom character dipakai
+untuk bar, jadi tidak menambah library.
+
 Untuk uji bronkodilator dari alat: tiup 3 kali pada fase **Sebelum obat**,
 pilih **Sesudah obat** di panel "Progres Tiupan" (`POST /api/session/:id/phase`),
 lalu tiup 3 kali lagi. Server memakai FEV1/FVC terbaik pada masing-masing

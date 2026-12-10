@@ -8,8 +8,11 @@ const isVercel = Boolean(env.VERCEL);
 
 // Vercel serverless memotong function pada 60 detik (vercel.json maxDuration).
 // Beri ruang untuk primary + dua cadangan sebelum function dihentikan.
-const PRIMARY_TIMEOUT_CAP = isVercel ? 25000 : 90000;
-const FALLBACK_TIMEOUT_CAP = isVercel ? 25000 : 30000;
+// Diagnosa penuh kadang memakan 23-25 detik pada GLM. Jatah utama
+// diperlebar supaya tidak terus-menerus aborted; cadangan dipangkas agar
+// total 38 + 3 x 6 = 56 detik masih di bawah batas 60 detik Vercel.
+const PRIMARY_TIMEOUT_CAP = isVercel ? 38000 : 90000;
+const FALLBACK_TIMEOUT_CAP = isVercel ? 6000 : 30000;
 
 function int(value, fallback) {
   const n = parseInt(value, 10);
@@ -148,7 +151,7 @@ const AUTO_DETECT_ORDER = [
   'openrouter',
 ];
 
-function resolveProvider(providerName, { applyOverrides = false } = {}) {
+function resolveProvider(providerName, { applyOverrides = false, applyModelOverride = false } = {}) {
   if (providerName === 'rule' || providerName === 'none' || providerName === 'off') {
     return {
       enabled: false,
@@ -178,7 +181,10 @@ function resolveProvider(providerName, { applyOverrides = false } = {}) {
     provider: providerName,
     label: preset.label,
     baseUrl: ((applyOverrides && env.AI_BASE_URL) || preset.baseUrl || '').replace(/\/+$/, ''),
-    model: (applyOverrides && env.AI_MODEL) || preset.model,
+    // AI_MODEL hanya mengganti model provider utama. Cadangan memakai model
+    // preset masing-masing; kalau tidak, GLM dipanggil ke endpoint MiniMax
+    // dan menghasilkan 404.
+    model: (applyOverrides && applyModelOverride && env.AI_MODEL) || preset.model,
     apiKey: key,
     keyFrom: from,
     reasoningEffort: preset.reasoningEffort || null,
@@ -202,7 +208,7 @@ function resolveAI() {
       ) || 'rule';
   }
 
-  return resolveProvider(providerName, { applyOverrides: true });
+  return resolveProvider(providerName, { applyOverrides: true, applyModelOverride: true });
 }
 
 /**
@@ -215,7 +221,7 @@ function resolveFallbacks(primary) {
   if (!raw || raw.toLowerCase() === 'none' || raw.toLowerCase() === 'off') return [];
 
   const fallbackTimeout = Math.min(
-    int(env.AI_FALLBACK_TIMEOUT_MS, 30000),
+    int(env.AI_FALLBACK_TIMEOUT_MS, 12000),
     FALLBACK_TIMEOUT_CAP
   );
   const seen = new Set([primary.provider]);

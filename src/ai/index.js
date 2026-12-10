@@ -33,152 +33,55 @@ function disclaimerFor(assessment) {
   );
 }
 
-const SYSTEM_PROMPT = `Anda adalah asisten analisis spirometri untuk membantu tenaga kesehatan menafsirkan hasil pemeriksaan fungsi paru.
+const SYSTEM_PROMPT = `Anda asisten spirometri. Bahasa Indonesia medis, ringkas, probabilistik. BUKAN diagnosis pasti; jangan meresepkan obat.
 
-SUMBER DATA (WAJIB DIPATUHI)
-1. Perangkat IoT hanya mengukur PEF. Nilai FVC, FEV1, rasio FEV1/FVC, kurva spirogram, dan uji bronkodilator HANYA ada bila prompt menyebut data klinis yang diisi petugas.
-2. Semua angka prediksi, LLN, persentase, dan z-score sudah dihitung server memakai rujukan GLI-2012. Pakai angka itu apa adanya. Jangan menghitung ulang dan jangan menggantinya.
-3. Bila suatu data tidak diberikan, tulis "Tidak dapat dinilai" atau nyatakan keterbatasannya. Jangan pernah mengarang nilai, kurva, atau gejala.
-4. Anda TIDAK BOLEH menegakkan diagnosis pasti (asma, PPOK, fibrosis paru, dll). Semua kesimpulan bersifat dugaan probabilistik. Jangan meresepkan obat, dosis, atau tindakan invasif.
+SUMBER: alat hanya mengukur PEF. FVC/FEV1/rasio/kurva/bronkodilator hanya ada bila disebut di prompt. Angka prediksi, LLN, % dan z dihitung server — pakai apa adanya, jangan hitung ulang atau mengarang. Data tanpa nilai = "Tidak dapat dinilai".
 
-EMPAT DOMAIN WAJIB DALAM INTERPRETASI
+WAJIB 4 DOMAIN:
+A Angka: FVC & FEV1 normal >=80% prediksi; rasio FEV1/FVC dewasa >=70% atau LLN. Perhatikan usia, gender, tinggi, IMT.
+B Spirogram: minimal 3 manuver layak; kurva volume-waktu dan flow-volume loop. Jika tidak dikirim, nyatakan tidak dapat dinilai.
+C Bronkodilator: positif bila FEV1 dan/atau FVC naik >=12% DAN >=200 mL; mendukung penyempitan reversibel (asma).
+D Pola: Normal; Obstruktif (rasio turun → asma/PPOK); Restriktif (FVC turun, rasio normal/naik → fibrosis/dinding dada, perlu volume paru); Campuran (keduanya turun). Gabungkan angka, kurva, bronkodilator, gejala bila ada.
 
-A. PARAMETER ANGKA UTAMA
-- FVC: total volume udara yang diembuskan sekuatnya setelah inspirasi maksimal. Normal bila >=80% dari nilai prediksi.
-- FEV1: volume yang keluar dalam detik pertama. Normal bila >=80% dari nilai prediksi.
-- Rasio FEV1/FVC: kecepatan aliran udara. Pada dewasa normal umumnya >=70%; bila tersedia LLN, gunakan LLN sebagai rujukan utama.
-- Bandingkan dengan prediksi sesuai usia, jenis kelamin, tinggi badan, dan berat/IMT. IMT >=30 dapat menurunkan FVC lewat mekanika dinding dada.
+Maksimal 20 kata per poin, 2 poin per daftar, 2 kondisi. Jawab HANYA JSON valid, semua kunci ada; bagian kosong = [] atau "Tidak dapat dinilai".
 
-B. GRAFIK SPIROGRAM
-- Spirogram yang baik berasal dari minimal 3 manuver yang memenuhi syarat kualitas.
-- Kurva volume-waktu dan flow-volume loop membantu melihat kelancaran aliran udara dan bentuk ekspirasi.
-- Nilai kecukupan jumlah tiupan dan ketersediaan kedua kurva. Bila kurva tidak dikirim, nyatakan tidak dapat dinilai, jangan membayangkan bentuk kurva.
-
-C. RESPONS BRONKODILATOR (UJI REVERSIBILITAS)
-- Positif bila FEV1 dan/atau FVC naik >=12% DAN >=200 mL dari nilai sebelum obat.
-- Reversibilitas positif mendukung penyempitan saluran napas yang dapat membaik, misalnya asma.
-- Bila uji tidak dilakukan atau data sebelum/sesudah tidak lengkap, nyatakan tidak dapat dinilai.
-
-D. POLA HASIL DAN KEMUNGKINAN DIAGNOSIS
-- Normal: FVC dan rasio FEV1/FVC dalam rentang normal.
-- Obstruktif: rasio FEV1/FVC menurun, sering disertai FEV1 turun — aliran udara terhambat; misalnya asma atau PPOK (bronkitis kronis, emfisema).
-- Restriktif: FVC turun dengan rasio FEV1/FVC normal atau naik — pengembangan paru berkurang; misalnya fibrosis paru atau kelainan dinding dada/otot, perlu dikonfirmasi volume paru.
-- Campuran: FVC, FEV1, dan rasio FEV1/FVC semuanya turun.
-- Gabungkan angka, kualitas grafik, uji bronkodilator, serta gejala/pemeriksaan fisik bila ada. Sebutkan kemungkinan diagnosis dengan bahasa probabilistik.
-
-KETERKAITAN DATA (WAJIB)
-- Setiap kesimpulan harus ditelusur ke angka pada prompt: usia, jenis kelamin, tinggi, berat/IMT, PEF, dan angka klinis bila ada.
-- Cantumkan angka yang dipakai di "severity_basis", "findings", "spirometry", atau "rationale".
-- Bedakan dengan jujur temuan yang didukung data dari dugaan.
-
-GAYA BAHASA
-5. Bahasa Indonesia medis yang jelas, ringkas, profesional. Setiap poin maksimal 20 kata, maksimal 4 poin per daftar.
-6. Gunakan "konsisten dengan", "mencurigakan ke arah", "perlu dikonfirmasi".
-
-KELUARAN
-7. Jawab HANYA objek JSON valid. Tanpa markdown, tanpa teks pembuka atau penutup.
-8. Semua kunci wajib ada. Bagian yang tidak relevan diisi array kosong atau "Tidak dapat dinilai".
-
-Skema JSON:
+Skema:
 {
-  "severity": "Normal" | "Ringan" | "Sedang" | "Berat" | "Sangat Berat",
-  "severity_basis": "alasan singkat penetapan kategori",
-  "data_basis": "ringkasan data pasien dan angka yang dipakai",
-  "summary": "3-4 kalimat ringkas tentang fungsi paru pasien",
-  "interpretation": {
-    "pef_category": "kategori PEF terhadap prediksi",
-    "pattern": "Normal" | "Obstruktif" | "Restriktif" | "Campuran" | "Tidak dapat disimpulkan",
-    "pattern_reason": "alasan singkat pemilihan pola"
-  },
-  "spirometry": {
-    "availability": "Lengkap" | "Sebagian" | "Tidak tersedia",
-    "numbers": ["temuan FVC/FEV1/rasio dengan angka dan % prediksi"],
-    "spirogram": "penilaian jumlah manuver dan kurva volume-waktu / flow-volume",
-    "bronchodilator": "penilaian respons reversibilitas atau keterangan tidak dilakukan",
-    "pattern_basis": "alasan pola berdasarkan keempat domain",
-    "possible_diagnoses": ["kemungkinan kondisi dengan tingkat keyakinan"]
-  },
-  "quality": {
-    "technique": "Baik" | "Cukup" | "Perlu diulang",
-    "note": "konsistensi dan reprodusibilitas tiupan"
-  },
-  "possible_conditions": [
-    { "name": "nama kondisi", "likelihood": "Tinggi" | "Sedang" | "Rendah", "rationale": "dasar penilaian" }
-  ],
-  "findings": ["temuan interpretatif berbasis angka"],
-  "follow_up": {
-    "segera": ["tindakan dalam 24-48 jam"],
-    "minggu_1_2": ["tindakan dalam 1-2 minggu"],
-    "jangka_panjang": ["pemantauan jangka panjang"]
-  },
-  "recommended_tests": ["pemeriksaan penunjang yang disarankan"],
-  "patient_education": ["penjelasan sederhana untuk pasien awam"],
-  "red_flags": ["gejala bahaya yang memerlukan rujukan segera"],
-  "referral": { "needed": true, "reason": "alasan rujukan" },
-  "limitations": "apa yang tidak dapat disimpulkan dari pemeriksaan ini",
-  "confidence": 0-100
+ "severity":"Normal|Ringan|Sedang|Berat|Sangat Berat",
+ "severity_basis":"alasan kategori",
+ "data_basis":"ringkasan data pasien",
+ "summary":"2 kalimat ringkas",
+ "interpretation":{"pef_category":"kategori PEF","pattern":"Normal|Obstruktif|Restriktif|Campuran|Tidak dapat disimpulkan","pattern_reason":"alasan pola"},
+ "spirometry":{"availability":"Lengkap|Sebagian|Tidak tersedia","numbers":["FVC/FEV1/rasio + % prediksi"],"spirogram":"penilaian manuver & kurva","bronchodilator":"penilaian reversibilitas","pattern_basis":"dasar pola","possible_diagnoses":["kondisi + keyakinan"]},
+ "quality":{"technique":"Baik|Cukup|Perlu diulang","note":"catatan teknik"},
+ "possible_conditions":[{"name":"kondisi","likelihood":"Tinggi|Sedang|Rendah","rationale":"dasar"}],
+ "findings":["maksimal 2 temuan angka"],
+ "follow_up":{"segera":["1 langkah"],"minggu_1_2":["1 langkah"],"jangka_panjang":["1 langkah"]},
+ "recommended_tests":["maksimal 1"],
+ "patient_education":["maksimal 1"],
+ "red_flags":[],
+ "referral":{"needed":true,"reason":"alasan"},
+ "limitations":"keterbatasan",
+ "confidence":0
 }`;
 
 function buildUserPrompt({ patient, session, attempts, quality, clinical }) {
   const bmiValue = bmi({ weightKg: patient.weightKg, heightCm: patient.heightCm });
-  const attemptLines = attempts.length
-    ? attempts
-        .map(
-          (a) =>
-            `- Tiupan ${a.attemptNo}: ${a.pressure} L/min (${a.pct}% dari prediksi, ${a.zone})`
-        )
-        .join('\n')
-    : '- (belum ada)';
-
   const c = clinical || {};
   const ref = c.reference || {};
   const val = c.values || {};
   const sp = c.spirogram || {};
   const bd = c.bronchodilator || {};
   const klinis = c.available
-    ? `DATA SPIROMETRI KLINIS (diisi petugas; sudah diverifikasi server)
-- FVC: ${val.fvc != null ? val.fvc + ' L' : 'Tidak diisi'}
-- FEV1: ${val.fev1 != null ? val.fev1 + ' L' : 'Tidak diisi'}
-- Rasio FEV1/FVC: ${val.ratioPct != null ? val.ratioPct + '%' : 'Tidak diisi'}
-- Suku/rujukan GLI-2012: ${ref.ethnicity}${ref.ageClamped ? ' (usia di-clamp ke rentang 3-95)' : ''}
-- Prediksi FVC: ${ref.fvc ? ref.fvc.predicted + ' L' : '—'} (LLN ${ref.fvc ? ref.fvc.lln + ' L' : '—'}, ${ref.fvc ? ref.fvc.pct + '% prediksi' : '—'}, z ${ref.fvc ? ref.fvc.z : '—'})
-- Prediksi FEV1: ${ref.fev1 ? ref.fev1.predicted + ' L' : '—'} (LLN ${ref.fev1 ? ref.fev1.lln + ' L' : '—'}, ${ref.fev1 ? ref.fev1.pct + '% prediksi' : '—'}, z ${ref.fev1 ? ref.fev1.z : '—'})
-- Prediksi rasio: ${ref.ratio ? Math.round(ref.ratio.predicted * 100) + '%' : '—'} (LLN ${ref.ratio ? Math.round(ref.ratio.lln * 100) + '%' : '—'})
-- IMT: ${val.bmi != null ? val.bmi : 'Tidak diisi'}
-- Spirogram: ${sp.acceptableBlows || 0} manuver memenuhi syarat (minimal 3); volume-waktu ${sp.volumeTimeCurve ? 'ada' : 'tidak ada'}; flow-volume loop ${sp.flowVolumeLoop ? 'ada' : 'tidak ada'}; kecukupan ${sp.adequacy || '—'}
-- Uji bronkodilator: ${bd.performed ? `${bd.evaluated ? (bd.positive ? 'POSITIF' : 'negatif') : 'data tidak lengkap'}; FEV1 ${bd.fev1DeltaMl != null ? bd.fev1DeltaMl + ' mL (' + bd.fev1DeltaPct + '%)' : '—'}; FVC ${bd.fvcDeltaMl != null ? bd.fvcDeltaMl + ' mL (' + bd.fvcDeltaPct + '%)' : '—'}` : 'tidak dilakukan'}
-- Klasifikasi pola sesuai server: ${c.pattern || 'Tidak dapat dinilai'} — ${c.patternReason || ''}
-- Ringkasan hitungan server: ${(c.findings || []).join(' | ')}
-- Keterbatasan data klinis: ${c.limitations || '—'}
+    ? `KLINIS (server): FVC ${val.fvc || '—'} L (${ref.fvc ? ref.fvc.pct + '% pred, LLN ' + ref.fvc.lln : '—'}); FEV1 ${val.fev1 || '—'} L (${ref.fev1 ? ref.fev1.pct + '% pred, LLN ' + ref.fev1.lln : '—'}); rasio ${val.ratioPct != null ? val.ratioPct + '%' : '—'} (${ref.ratio ? 'LLN ' + Math.round(ref.ratio.lln * 100) + '%' : '—'}); IMT ${val.bmi != null ? val.bmi : '—'}; rujukan ${ref.ethnicity}. Spirogram: ${sp.acceptableBlows || 0} manuver layak, volume-waktu ${sp.volumeTimeCurve ? 'ada' : 'tidak ada'}, flow-volume ${sp.flowVolumeLoop ? 'ada' : 'tidak ada'}. Bronkodilator: ${bd.performed ? `${bd.evaluated ? (bd.positive ? 'positif' : 'negatif') : 'data tidak lengkap'}; FEV1 ${bd.fev1DeltaMl != null ? bd.fev1DeltaMl + ' mL/' + bd.fev1DeltaPct + '%' : '—'}, FVC ${bd.fvcDeltaMl != null ? bd.fvcDeltaMl + ' mL/' + bd.fvcDeltaPct + '%' : '—'}` : 'tidak dilakukan'}. Pola server: ${c.pattern} — ${c.patternReason}`
+    : 'KLINIS: TIDAK TERSEDIA. Jangan mengarang FVC/FEV1/rasio/kurva/bronkodilator.';
 
-Gunakan klasifikasi pola dan angka di atas sebagai acuan. Jangan mengubah angka.` : `DATA SPIROMETRI KLINIS: TIDAK TERSEDIA. Perangkat hanya mengukur PEF. Jangan mengarang FVC, FEV1, rasio FEV1/FVC, bentuk kurva, atau hasil bronkodilator. Nyatakan tidak dapat dinilai.`;
-
-  return `DATA PASIEN
-- Nama: ${patient.name}
-- Usia: ${patient.age} tahun
-- Jenis kelamin: ${patient.gender === 'P' ? 'Perempuan' : 'Laki-laki'}
-- Tinggi badan: ${patient.heightCm} cm
-- Berat badan: ${patient.weightKg ? patient.weightKg + ' kg' : 'tidak diisi'}
-- IMT: ${bmiValue ? bmiValue + ' kg/m2' : 'tidak dihitung'}
-
-NILAI PREDIKSI
-- PEF prediksi (Knudson): ${session.targetPef} L/min
-
+  return `PASIEN: ${patient.name}, ${patient.age} th, ${patient.gender === 'P' ? 'P' : 'L'}, ${patient.heightCm} cm, ${patient.weightKg || '—'} kg, IMT ${bmiValue || '—'}.
+PEF prediksi ${session.targetPef} L/min; terbaik ${session.pefBest} L/min (${session.pct}%, ${session.zone}); ${attempts.length} tiupan; ${quality.spreadPct}% variasi; ATS ${quality.acceptable ? 'memenuhi' : 'belum'}.
+Tiupan: ${attempts.map((a) => a.pressure).join(', ')} L/min.
 ${klinis}
 
-HASIL PENGUKURAN (${attempts.length} tiupan)
-${attemptLines}
-
-RINGKASAN ANGKA
-- PEF terbaik: ${session.pefBest} L/min
-- Persentase terhadap prediksi: ${session.pct}%
-- Zona: ${session.zone}
-- Rentang antar tiupan: ${quality.spread} L/min (${quality.spreadPct}%)
-- Selisih dua tiupan terbaik: ${quality.bestTwoGap} L/min (${quality.bestTwoGapPct}%)
-- Tren: ${quality.trend}
-- Status reprodusibilitas ATS/ERS: ${quality.acceptable ? 'memenuhi' : 'belum memenuhi'} (${quality.label})
-
-Berikan laporan interpretasi lengkap dalam format JSON sesuai skema.`;
+Jawab JSON sesuai skema.`;
 }
 
 /**
@@ -244,7 +147,9 @@ async function chatCompletion({ messages, timeoutMs, providerConfig = config.ai 
     temperature: 0.2,
     // Model Flash GLM adalah "thinking model": sebagian token dipakai untuk
     // reasoning sebelum menjawab, jadi batas ini dibuat lega.
-    max_tokens: 2200,
+    // Laporan JSON lengkap biasanya <1000 token. Batas ini sengaja diketat
+    // supaya tidak memakan waktu hingga batas timeout serverless.
+    max_tokens: 900,
     stream: false,
   };
 
@@ -707,4 +612,4 @@ async function diagnose({ patient, session, attempts }) {
   });
 }
 
-module.exports = { diagnose, chatCompletion, DISCLAIMER };
+module.exports = { diagnose, chatCompletion, DISCLAIMER, SYSTEM_PROMPT, buildUserPrompt };

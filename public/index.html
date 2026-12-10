@@ -1394,7 +1394,7 @@
           </span>
         </div>
         <button id="btn-simulasi" onclick="simulasiTiupan()" class="hidden w-full mt-3 text-[12px] font-semibold py-2 rounded-lg bg-elev2 hover:bg-elev text-ink2 border border-line transition">
-          Simulasi 3 Tiupan (tanpa alat)
+          Simulasi 3 Tiupan + Spirogram
         </button>
       </div>
 
@@ -1453,6 +1453,8 @@
                 <th class="py-2 px-3 font-semibold">PEF</th>
                 <th class="py-2 px-3 font-semibold">Capaian</th>
                 <th class="py-2 px-3 font-semibold">FVC / FEV1 / Rasio</th>
+                <th class="py-2 px-3 font-semibold">Durasi</th>
+                <th class="py-2 px-3 font-semibold">Titik</th>
                 <th class="py-2 pl-3 font-semibold">Zona Klinis</th>
               </tr>
             </thead>
@@ -2022,7 +2024,7 @@ function renderPatient(s) {
 function renderTable(attempts) {
   const tbody = el('tabel-riwayat');
   if (!attempts.length) {
-    tbody.innerHTML = '<tr><td colspan="6" class="text-center py-5 text-sub2">Belum ada data pada sesi ini.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" class="text-center py-5 text-sub2">Belum ada data pada sesi ini.</td></tr>';
     return;
   }
   tbody.innerHTML = attempts
@@ -2043,6 +2045,8 @@ function renderTable(attempts) {
             ? `${a.fvc} / ${a.fev1} L · ${Math.round((a.fev1FvcRatio || a.fev1 / a.fvc) * 100)}%${a.phase === 'post' ? ' <span class="text-accent">(obat)</span>' : ''}`
             : '<span class="text-sub">—</span>'
         }</td>
+        <td class="py-2.5 px-3 text-[12px] text-ink2">${a.durationMs != null ? Math.round(a.durationMs / 100) / 10 + ' dtk' : '—'}</td>
+        <td class="py-2.5 px-3 text-[12px] text-ink2">${Array.isArray(a.samples) ? a.samples.length : '—'}</td>
         <td class="py-2.5 pl-3"><span class="zone ${cls} px-2 py-0.5 rounded-md text-[12px] font-bold">${escapeHtml(labelZonaRamah(a.zone))}</span>${led}</td>
       </tr>`;
     })
@@ -2324,11 +2328,14 @@ function renderSpirogram(attempts) {
   const fev1 = Math.max(...denganAngka.map((a) => Number(a.fev1)));
   const rasio = Math.round((fev1 / fvc) * 1000) / 1000;
   const post = denganAngka.filter((a) => a.phase === 'post').length;
+  const totalTitik = berKurva.reduce((n, a) => n + a.samples.length, 0);
+  const durasiMaks = Math.max(0, ...denganAngka.map((a) => Number(a.durationMs) || 0));
   info.innerHTML =
     `FVC terbaik <span class="font-bold text-ink">${fvc} L</span> · ` +
     `FEV1 terbaik <span class="font-bold text-ink">${fev1} L</span> · ` +
     `rasio <span class="font-bold text-ink">${Math.round(rasio * 100)}%</span> · ` +
-    `${berKurva.length} tiupan berkurva` +
+    `${berKurva.length} tiupan berkurva (${totalTitik} titik) · ` +
+    `durasi maks ${Math.round(durasiMaks / 100) / 10} dtk` +
     (post ? ` · <span class="text-accent font-semibold">${post} tiupan sesudah bronkodilator</span>` : '');
 }
 
@@ -2374,6 +2381,7 @@ const LAP_ICON = {
   kualitas: '<path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M13.2 2.8a10 10 0 0 1 0 18.4"/><path d="M10.8 2.8a10 10 0 0 0 0 18.4"/>',
   teknis: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
   klinis: '<path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/>',
+  data: '<path d="M4 7h16M4 12h16M4 17h10"/><circle cx="18" cy="17" r="2"/>',
 };
 
 /** Buka / tutup semua seksi laporan (dipanggil dari toolbar). */
@@ -2516,6 +2524,32 @@ function renderRingkasCetak(data) {
     ? `<div class="rc-note">${aman(d.note)}</div>`
     : '';
 
+  // Data hitungan server ditampilkan apa adanya di PDF, tanpa bergantung
+  // pada ringkasan bebas dari model AI.
+  const c = d.spirometryComputed;
+  const ambil = (obj, key) => (obj && obj[key] != null ? obj[key] : '—');
+  const spirometriCetak = c
+    ? `<div class="rc-seksi">
+        <h4>Data Spirometri Terukur</h4>
+        ${kv([
+          ['Sumber', c.source === 'device' ? 'Perangkat ESP8266' : 'Input petugas'],
+          ['Rujukan', `${ambil(c.reference, 'ethnicity')} · GLI-2012`],
+          ['FVC', `${ambil(c.values, 'fvc')} L · ${ambil(c.reference && c.reference.fvc, 'pct')}% prediksi · LLN ${ambil(c.reference && c.reference.fvc, 'lln')} L · z ${ambil(c.reference && c.reference.fvc, 'z')}`],
+          ['FEV1', `${ambil(c.values, 'fev1')} L · ${ambil(c.reference && c.reference.fev1, 'pct')}% prediksi · LLN ${ambil(c.reference && c.reference.fev1, 'lln')} L · z ${ambil(c.reference && c.reference.fev1, 'z')}`],
+          ['Rasio FEV1/FVC', `${ambil(c.values, 'ratioPct')}% · LLN ${c.reference && c.reference.ratio ? Math.round(c.reference.ratio.lln * 1000) / 10 + '%' : '—'} · z ${ambil(c.reference && c.reference.ratio, 'z')}`],
+          ['IMT', ambil(c.values, 'bmi')],
+          ['Manuver layak', `${ambil(c.spirogram, 'acceptableBlows')} / ${ambil(c.spirogram, 'requiredBlows')}`],
+          ['Kurva', `volume-waktu ${c.spirogram && c.spirogram.volumeTimeCurve ? 'ada' : 'tidak ada'}; flow-volume ${c.spirogram && c.spirogram.flowVolumeLoop ? 'ada' : 'tidak ada'}`],
+          ['Kualitas kurva', ambil(c.spirogram, 'adequacy')],
+          ['Bronkodilator', c.bronchodilator && c.bronchodilator.performed ? (c.bronchodilator.evaluated ? (c.bronchodilator.positive ? 'Positif' : 'Negatif') : 'Data tidak lengkap') : 'Tidak dilakukan'],
+          ['Δ FEV1', c.bronchodilator && c.bronchodilator.fev1DeltaMl != null ? `${c.bronchodilator.fev1DeltaMl} mL (${c.bronchodilator.fev1DeltaPct}%)` : '—'],
+          ['Δ FVC', c.bronchodilator && c.bronchodilator.fvcDeltaMl != null ? `${c.bronchodilator.fvcDeltaMl} mL (${c.bronchodilator.fvcDeltaPct}%)` : '—'],
+          ['Pola', ambil(c, 'pattern')],
+        ])}
+        ${blok('Dasar pola', aman(ambil(c, 'patternReason')))}
+      </div>`
+    : '';
+
   const attempts = Array.isArray(data.attempts) ? data.attempts : [];
   const barisTabel = attempts.length
     ? attempts
@@ -2525,10 +2559,12 @@ function renderRingkasCetak(data) {
           <td class="angka">${aman(a.pressure)}</td>
           <td class="angka">${aman(a.pct)}%</td>
           <td class="tengah">${a.fvc && a.fev1 ? `${aman(a.fvc)} / ${aman(a.fev1)} L · ${Math.round((a.fev1FvcRatio || a.fev1 / a.fvc) * 100)}%` : '—'}</td>
+          <td class="tengah">${a.durationMs != null ? aman(Math.round(a.durationMs / 100) / 10) + ' dtk' : '—'}</td>
+          <td class="tengah">${Array.isArray(a.samples) ? aman(a.samples.length) : '—'}</td>
           <td class="tengah">${aman(labelZonaRamah(a.zone || '—'))}</td>
         </tr>`)
         .join('')
-    : '<tr><td colspan="6" class="tengah">Belum ada data tiupan.</td></tr>';
+    : '<tr><td colspan="8" class="tengah">Belum ada data tiupan.</td></tr>';
   const tabelHasil = `
     <div class="rc-seksi">
       <h4>Hasil Pengujian</h4>
@@ -2537,9 +2573,11 @@ function renderRingkasCetak(data) {
           <th style="width:10%">Tiupan</th>
           <th style="width:18%">Waktu</th>
           <th style="width:17%">PEF (L/min)</th>
-          <th style="width:14%">Capaian</th>
-          <th style="width:22%">FVC/FEV1/Rasio</th>
-          <th style="width:19%">Zona Klinis</th>
+          <th style="width:13%">Capaian</th>
+          <th style="width:19%">FVC/FEV1/Rasio</th>
+          <th style="width:9%">Durasi</th>
+          <th style="width:7%">Titik</th>
+          <th style="width:17%">Zona Klinis</th>
         </tr></thead>
         <tbody>${barisTabel}</tbody>
       </table>
@@ -2593,6 +2631,8 @@ function renderRingkasCetak(data) {
         ['Keterangan', interp.pattern_reason],
       ])}
     </div>
+
+    ${spirometriCetak}
 
     <div class="rc-seksi">
       <h4>Temuan</h4>
@@ -2670,6 +2710,161 @@ function dasarDataPasien(s) {
     p.weightKg ? `${p.weightKg} kg` : 'Berat tidak diisi',
   ];
   return `${bagian.join(', ')}; PEF terbaik ${s.pefBest} dari prediksi ${s.targetPef} L/min (${s.pct}%), ${s.attemptCount || 0} tiupan.`;
+}
+
+/**
+ * Semua angka yang dihitung server ditampilkan apa adanya, terpisah dari
+ * narasi AI. Ini jadi sumber kebenaran untuk FVC/FEV1/rasio, prediksi GLI,
+ * LLN, z-score, kualitas kurva, dan uji bronkodilator.
+ */
+function detailDataTerukur(data) {
+  const aman = (v) => escapeHtml(v == null || v === '' ? '—' : String(v));
+  const c = data.diagnosis && data.diagnosis.spirometryComputed;
+  const attempts = Array.isArray(data.attempts) ? data.attempts : [];
+  const s = data.session || {};
+  const p = s.patient || {};
+
+  if (!c) {
+    return `<div class="bg-elev border border-line rounded-xl p-3">
+      <p class="text-[12px] text-sub leading-relaxed">Belum ada FVC/FEV1/rasio yang terukur pada sesi ini. Perangkat hanya mengirim PEF.</p>
+    </div>`;
+  }
+
+  const ref = c.reference || {};
+  const val = c.values || {};
+  const spiro = c.spirogram || {};
+  const bd = c.bronchodilator || {};
+  const sumber = c.source === 'device' ? 'Perangkat ESP8266' : 'Input petugas';
+
+  const kartuAngka = (judul, ukur, r, satuan) => `
+    <div class="bg-elev border border-line rounded-xl p-3">
+      <p class="text-[12px] font-bold text-ink2 mb-2">${aman(judul)}</p>
+      <div class="flex items-baseline gap-1.5">
+        <span class="text-[20px] font-extrabold text-ink">${aman(ukur)}</span>
+        <span class="text-[12px] text-sub">${satuan}</span>
+      </div>
+      <dl class="grid grid-cols-2 gap-x-3 gap-y-1 mt-2 text-[12px]">
+        <div class="flex justify-between gap-2"><dt class="text-sub">Prediksi</dt><dd class="text-ink2 font-semibold">${aman(r && r.predicted)}</dd></div>
+        <div class="flex justify-between gap-2"><dt class="text-sub">LLN</dt><dd class="text-ink2 font-semibold">${aman(r && r.lln)}</dd></div>
+        <div class="flex justify-between gap-2"><dt class="text-sub">% prediksi</dt><dd class="text-ink2 font-semibold">${r && r.pct != null ? aman(r.pct) + '%' : '—'}</dd></div>
+        <div class="flex justify-between gap-2"><dt class="text-sub">z-score</dt><dd class="text-ink2 font-semibold">${aman(r && r.z)}</dd></div>
+      </dl>
+    </div>`;
+
+  const pasangan = (k, v) => `<div class="flex justify-between gap-3 text-[12px]"><dt class="text-sub">${k}</dt><dd class="text-ink2 font-semibold text-right">${aman(v)}</dd></div>`;
+
+  const barisTiupan = attempts.length
+    ? attempts
+        .map((a) => `<tr>
+          <td class="py-2 pr-2 font-bold text-ink2">#${aman(a.attemptNo)}</td>
+          <td class="py-2 px-2">${aman(a.phase === 'post' ? 'Sesudah obat' : 'Sebelum obat')}</td>
+          <td class="py-2 px-2">${aman(a.pressure)}</td>
+          <td class="py-2 px-2">${a.fvc != null ? aman(a.fvc) : '—'}</td>
+          <td class="py-2 px-2">${a.fev1 != null ? aman(a.fev1) : '—'}</td>
+          <td class="py-2 px-2">${a.fev1FvcRatio != null ? aman(Math.round(a.fev1FvcRatio * 100)) + '%' : '—'}</td>
+          <td class="py-2 px-2">${a.durationMs != null ? aman(Math.round(a.durationMs / 100) / 10) + ' dtk' : '—'}</td>
+          <td class="py-2 pl-2">${Array.isArray(a.samples) ? aman(a.samples.length) : '—'}</td>
+        </tr>`)
+        .join('')
+    : '<tr><td colspan="8" class="py-3 text-center text-sub2">Belum ada tiupan.</td></tr>';
+
+  const ringkas = {
+    sessionId: s.id,
+    deviceId: s.deviceId,
+    source: c.source,
+    patient: {
+      name: p.name, age: p.age, gender: p.gender,
+      heightCm: p.heightCm, weightKg: p.weightKg, bmi: val.bmi,
+      ethnicity: ref.ethnicity, ageUsed: ref.ageUsed, ageClamped: ref.ageClamped,
+    },
+    pef: { best: s.pefBest, target: s.targetPef, pct: s.pct, attempts: s.attemptCount },
+    clinical: c,
+    rawAttempts: attempts,
+  };
+
+  return `<div class="space-y-3">
+    <div class="bg-accent-soft border border-accent-line rounded-xl px-3 py-2 flex flex-wrap items-center gap-2">
+      <span class="chip bg-elev2 text-ink2 border border-line">Sumber: ${aman(sumber)}</span>
+      <span class="chip bg-elev2 text-ink2 border border-line">Rujukan GLI-2012 · ${aman(ref.ethnicity)}</span>
+      <span class="chip bg-elev2 text-ink2 border border-line">Pola: ${aman(c.pattern)}</span>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+      ${kartuAngka('FVC', val.fvc, ref.fvc, 'L')}
+      ${kartuAngka('FEV1', val.fev1, ref.fev1, 'L')}
+      ${kartuAngka('Rasio FEV1/FVC', val.ratioPct, ref.ratio ? {
+        predicted: Math.round(ref.ratio.predicted * 1000) / 10,
+        lln: Math.round(ref.ratio.lln * 1000) / 10,
+        pct: ref.ratio.pct,
+        z: ref.ratio.z,
+      } : null, '%')}
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+      <div class="bg-elev border border-line rounded-xl p-3">
+        <h4 class="text-[12px] font-bold uppercase tracking-widest text-sub mb-2">Profil Pasien</h4>
+        <dl class="space-y-1">
+          ${pasangan('Usia', ref.ageUsed + (ref.ageClamped ? ' (diklem)' : ''))}
+          ${pasangan('Jenis kelamin', p.gender === 'P' ? 'Perempuan' : 'Laki-laki')}
+          ${pasangan('Tinggi badan', p.heightCm + ' cm')}
+          ${pasangan('Berat badan', p.weightKg ? p.weightKg + ' kg' : '—')}
+          ${pasangan('IMT', val.bmi)}
+          ${pasangan('Suku/rujukan', ref.ethnicity)}
+        </dl>
+      </div>
+      <div class="bg-elev border border-line rounded-xl p-3">
+        <h4 class="text-[12px] font-bold uppercase tracking-widest text-sub mb-2">Kualitas Spirogram</h4>
+        <dl class="space-y-1">
+          ${pasangan('Manuver layak', (spiro.acceptableBlows || 0) + ' / ' + (spiro.requiredBlows || 3))}
+          ${pasangan('Kurva volume-waktu', spiro.volumeTimeCurve ? 'Tersedia' : 'Tidak ada')}
+          ${pasangan('Flow-volume loop', spiro.flowVolumeLoop ? 'Tersedia' : 'Tidak ada')}
+          ${pasangan('Kecukupan', spiro.adequacy)}
+        </dl>
+        <p class="text-[12px] text-sub mt-2 leading-relaxed">${aman(spiro.note)}</p>
+      </div>
+    </div>
+
+    <div class="bg-elev border border-line rounded-xl p-3">
+      <h4 class="text-[12px] font-bold uppercase tracking-widest text-sub mb-2">Uji Reversibilitas Bronkodilator</h4>
+      <dl class="grid grid-cols-1 md:grid-cols-2 gap-x-5 gap-y-1">
+        ${pasangan('Dilakukan', bd.performed ? 'Ya' : 'Tidak')}
+        ${pasangan('Hasil', bd.evaluated ? (bd.positive ? 'Positif' : 'Negatif') : 'Tidak dapat dinilai')}
+        ${pasangan('FEV1 sebelum', bd.preFev1 != null ? bd.preFev1 + ' L' : '—')}
+        ${pasangan('FEV1 sesudah', bd.postFev1 != null ? bd.postFev1 + ' L' : '—')}
+        ${pasangan('Δ FEV1', bd.fev1DeltaMl != null ? bd.fev1DeltaMl + ' mL (' + bd.fev1DeltaPct + '%)' : '—')}
+        ${pasangan('FVC sebelum', bd.preFvc != null ? bd.preFvc + ' L' : '—')}
+        ${pasangan('FVC sesudah', bd.postFvc != null ? bd.postFvc + ' L' : '—')}
+        ${pasangan('Δ FVC', bd.fvcDeltaMl != null ? bd.fvcDeltaMl + ' mL (' + bd.fvcDeltaPct + '%)' : '—')}
+      </dl>
+      <p class="text-[12px] text-sub mt-2 leading-relaxed">${aman(bd.note)}</p>
+    </div>
+
+    <div class="bg-elev border border-line rounded-xl p-3">
+      <h4 class="text-[12px] font-bold uppercase tracking-widest text-sub mb-1.5">Dasar Pola</h4>
+      <p class="text-[13px] font-semibold text-ink">${aman(c.pattern)} — ${aman(c.patternReason)}</p>
+      <p class="text-[12px] text-sub mt-2 leading-relaxed">${aman(c.limitations)}</p>
+    </div>
+
+    <div class="bg-elev border border-line rounded-xl p-3 overflow-x-auto">
+      <h4 class="text-[12px] font-bold uppercase tracking-widest text-sub mb-2">Data per Tiupan</h4>
+      <table class="w-full text-left text-[12px]">
+        <thead class="text-sub uppercase border-b border-line">
+          <tr>
+            <th class="py-2 pr-2">#</th><th class="py-2 px-2">Fase</th>
+            <th class="py-2 px-2">PEF</th><th class="py-2 px-2">FVC</th>
+            <th class="py-2 px-2">FEV1</th><th class="py-2 px-2">Rasio</th>
+            <th class="py-2 px-2">Durasi</th><th class="py-2 pl-2">Titik</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-line">${barisTiupan}</tbody>
+      </table>
+    </div>
+
+    <details class="bg-elev border border-line rounded-xl p-3">
+      <summary class="text-[12px] font-bold uppercase tracking-widest text-sub cursor-pointer">Data mentah (JSON)</summary>
+      <pre class="text-[11px] text-ink2 mt-2 whitespace-pre-wrap break-all max-h-72 overflow-auto">${aman(JSON.stringify(ringkas, null, 2))}</pre>
+    </details>
+  </div>`;
 }
 
 function renderDiagnosis(data) {
@@ -2942,6 +3137,8 @@ function renderDiagnosis(data) {
       </div>`)}
 
     ${detailKlinis}
+
+    ${detail('data', 'Data Terukur Perangkat', diag.spirometryComputed ? (diag.spirometryComputed.source === 'device' ? 'Alat' : 'Petugas') : '—', detailDataTerukur(data))}
 
     ${detail('rencana', 'Rencana Tindak Lanjut', `${jumlahLangkah} langkah`, `
       <div class="space-y-3">
@@ -3268,6 +3465,24 @@ async function aturFase(fase) {
   }
 }
 
+/** Kurva tiupan sintetis untuk simulasi tanpa perangkat. */
+function sampelKurvaSimulasi(fvc) {
+  const titik = [];
+  for (let i = 0; i <= 12; i += 1) {
+    const t = i * 200;
+    const p = i / 12;
+    const v = fvc * (1 - Math.exp(-4 * p));
+    const sebelum = titik[i - 1];
+    const f = sebelum ? Math.max(0, (v - sebelum.v) / 0.2) : 0;
+    titik.push({
+      t,
+      f: Math.round(f * 100) / 100,
+      v: Math.round(v * 1000) / 1000,
+    });
+  }
+  return titik;
+}
+
 async function simulasiTiupan() {
   if (!state.sessionId || state.busy) return;
   state.busy = true;
@@ -3278,14 +3493,26 @@ async function simulasiTiupan() {
     render(await api('/api/simulate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sessionId: state.sessionId }),
+      body: JSON.stringify({
+        sessionId: state.sessionId,
+        // Simulasi ikut mengirim FVC/FEV1 dan kurva agar seluruh fitur
+        // spirogram bisa dilihat tanpa flashing firmware.
+        spirometry: [0, 1, 2].map(() => ({
+          fvc: 3.2,
+          fev1: 2.5,
+          fev1_fvc_ratio: 0.781,
+          duration_ms: 2400,
+          phase: state.data && state.data.session && state.data.session.blowPhase === 'post' ? 'post' : 'pre',
+          samples: sampelKurvaSimulasi(3.2),
+        })),
+      }),
     }));
   } catch (err) {
     alert('Simulasi gagal: ' + err.message);
   } finally {
     state.busy = false;
     btn.disabled = false;
-    btn.textContent = 'Simulasi 3 Tiupan (tanpa alat)';
+    btn.textContent = 'Simulasi 3 Tiupan + Spirogram';
   }
 }
 

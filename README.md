@@ -275,11 +275,14 @@ sungguhan tanpa perlu ESP8266. Tautan ke situs ini tersedia di footer dashboard.
 
 ### Uji tanpa alat fisik (lainnya)
 
-- **Lewat UI dashboard**: tombol *Simulasi 3 Tiupan (tanpa alat)*.
+- **Lewat UI dashboard**: tombol *Simulasi 3 Tiupan + Spirogram*. Tombol ini
+  mengirim FVC/FEV1/rasio beserta 13 titik kurva per tiupan, sehingga grafik
+  Volume–Waktu, Flow–Volume, dan seluruh seksi data terukur langsung tampil.
 - **Lewat CLI**:
   ```bash
   node scripts/simulate-device.js --blows 3 --interval 7
   node scripts/simulate-device.js --pressures 380,420,455
+  node scripts/simulate-device.js --spirometry --fvc 3.2 --fev1 2.5
   ```
   Script ini memakai endpoint yang sama dengan ESP8266 (`POST /api/data`).
 
@@ -459,6 +462,7 @@ Setiap diagnosa menghasilkan satu objek JSON lengkap (disimpan di kolom
 | `summary` | Ringkasan klinis 3-4 kalimat |
 | `interpretation` | `pef_category`, `pattern` (Normal / Obstruktif / Restriktif / Campuran / Tidak dapat disimpulkan), `pattern_reason` |
 | `spirometry` | `availability`, `numbers`, `spirogram`, `bronchodilator`, `pattern_basis`, `possible_diagnoses` — empat domain interpretasi klinis |
+| `spirometryComputed` | Data hitungan server (bukan teks AI): `source`, `values`, `reference` (prediksi/LLN/z GLI-2012), `spirogram`, `bronchodilator`, `pattern`, `patternReason`, `severity`, `limitations` |
 | `quality` | Penilaian teknik meniup + catatan |
 | `qualityMetrics` | Dihitung server, bukan AI: variabilitas %, selisih dua tiupan terbaik %, tren, status ATS/ERS |
 | `possible_conditions` | Daftar `{name, likelihood: Tinggi/Sedang/Rendah, rationale}` |
@@ -478,9 +482,12 @@ mengharuskan pembaca menelusuri seluruh teks:
 2. **Tanda Bahaya** (selalu terlihat, bila ada) — tidak pernah disembunyikan
    di dalam accordion. Bila ada tanda bahaya, "Langkah pertama" otomatis
    diganti pesan keselamatan, apa pun saran yang diberikan model.
-3. **Rincian Laporan** — lima seksi dapat dibuka-tutup: *Penjelasan Hasil*,
-   *Spirometri Klinis*, *Rencana Tindak Lanjut*, *Kualitas Pengukuran*,
-   *Catatan Teknis & Batasan*.
+3. **Rincian Laporan** — enam seksi dapat dibuka-tutup: *Penjelasan Hasil*,
+   *Spirometri Klinis*, **Data Terukur Perangkat**, *Rencana Tindak Lanjut*,
+   *Kualitas Pengukuran*, *Catatan Teknis & Batasan*. Seksi "Data Terukur
+   Perangkat" menampilkan FVC/FEV1/rasio lengkap dengan prediksi, LLN,
+   z-score, profil pasien, kualitas kurva, detail bronkodilator, tabel per
+   tiupan (durasi & jumlah titik), dan data mentah JSON.
    Status buka/tutup bertahan walaupun dashboard melakukan polling tiap 1,5 detik.
    Tombol **Buka semua / Tutup semua** tersedia di kanan atas.
 
@@ -496,7 +503,9 @@ Tombol **Simpan hasil untuk dokter** memanggil `window.print()` dan membuka dial
 cetak. Dari dialog itu pengguna bisa memilih printer fisik atau **Save as PDF** —
 jadi tidak ada tombol "Cetak Laporan" terpisah yang fungsinya sama. Sebelum dialog
 dibuka, semua seksi dibuka otomatis dan palet dipaksa ke warna ramah printer;
-setelah selesai, status lipat dikembalikan seperti semula.
+setelah selesai, status lipat dikembalikan seperti semula. Seksi *Data Spirometri
+Terukur* dan dua gambar kurva (Volume–Waktu serta Flow–Volume) juga disisipkan
+ke ringkasan cetak bila perangkat mengirim sampel.
 
 | `referral` | `{needed, reason}` |
 | `limitations` | Apa yang tidak dapat disimpulkan dari data yang tersedia (PEF saja, atau PEF + klinis) |
@@ -516,7 +525,8 @@ Contoh keluaran: `variabilitas 20,7% · 2 terbaik 8,6% · tren meningkat · ATS 
 ### Spirometri langsung dari firmware
 
 Firmware `hardware/esp8266_smart_spirometry.ino` kini merekam sampel aliran
-dan volume tiap 200 ms, menangkap volume pada detik ke-1 sebagai FEV1, lalu
+dan volume tiap 200 ms, menangkap volume pada detik ke-1 sebagai FEV1
+(interpolasi linear antar sampel, bukan dibulatkan ke grid 200 ms), lalu
 mengirim FVC, FEV1, rasio FEV1/FVC, durasi, dan kurva dalam satu payload
 per tiupan. Dashboard menampilkan kurva **Volume–Waktu** dan **Flow–Volume**
 dari sampel tersebut, dan AI memakai angkanya untuk keempat domain diagnosa.
@@ -534,7 +544,8 @@ dari sampel tersebut, dan AI memakai angkanya untuk keempat domain diagnosa.
 `volumeScale` di firmware mengubah akumulasi internal (mL) menjadi liter.
 Nilai bawaan `0.001` adalah titik awal; **kalibrasi ulang dengan spirometer
 referensi diperlukan** agar angka absolut FVC/FEV1 akurat. Sampel maksimal
-48 titik (~9,6 detik). Firmware lama yang hanya mengirim PEF tetap diterima.
+80 titik (~16 detik), melebihi batas manuver 15 detik ATS/ERS untuk dewasa.
+Firmware lama yang hanya mengirim PEF tetap diterima.
 
 Untuk uji bronkodilator dari alat: tiup 3 kali pada fase **Sebelum obat**,
 pilih **Sesudah obat** di panel "Progres Tiupan" (`POST /api/session/:id/phase`),

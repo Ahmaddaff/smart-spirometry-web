@@ -485,6 +485,7 @@ async function assessClinicalSpirometry({ patient, clinical }) {
 
   return {
     available: true,
+    source: c.source || 'petugas',
     reference,
     values: nilai,
     spirogram,

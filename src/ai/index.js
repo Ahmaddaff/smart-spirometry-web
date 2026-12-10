@@ -246,6 +246,26 @@ function parseJsonLoose(text) {
   }
 }
 
+/**
+ * Ringkasan data klinis hasil hitungan server. Disimpan terpisah dari teks AI
+ * supaya tampilan/PDF selalu memakai angka prediksi, LLN, z-score, dan detail
+ * bronkodilator yang sama persis dengan aturan di src/spirometry.js.
+ */
+function spirometryComputed(assessment) {
+  if (!assessment || !assessment.available) return null;
+  return {
+    source: assessment.source || 'petugas',
+    values: assessment.values || null,
+    reference: assessment.reference || null,
+    spirogram: assessment.spirogram || null,
+    bronchodilator: assessment.bronchodilator || null,
+    pattern: assessment.pattern || null,
+    patternReason: assessment.patternReason || null,
+    severity: assessment.severity || null,
+    limitations: assessment.limitations || null,
+  };
+}
+
 // ------------------------------------------------------------------
 // Normalisasi keluaran
 // ------------------------------------------------------------------
@@ -360,6 +380,7 @@ function normalizeDiagnosis(parsed, { patient, session, quality, clinical }) {
       pattern_basis: str(spiroAi.pattern_basis, clinical && clinical.available ? clinical.patternReason : ''),
       possible_diagnoses: arr(spiroAi.possible_diagnoses),
     },
+    spirometryComputed: spirometryComputed(clinical),
     quality: {
       technique: str(qualityAi.technique, quality.label),
       note: str(qualityAi.note, quality.note),
@@ -498,6 +519,7 @@ function ruleBasedDiagnosis({ patient, session, attempts, quality, note, clinica
       pattern_basis: patternReason,
       possible_diagnoses: conditions.map((c) => `${c.name} (${c.likelihood})`),
     },
+    spirometryComputed: spirometryComputed(klinis),
     quality: { technique: quality.label, note: quality.note },
     qualityMetrics: quality,
     possible_conditions: conditions,

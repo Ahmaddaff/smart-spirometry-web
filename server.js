@@ -661,6 +661,12 @@ app.post('/api/simulate', async (req, res) => {
       });
     }
 
+    // Sama seperti /api/data: hitung ulang bila diagnosis lama sudah jadi.
+    const stateSesudah = await db.getSessionState(sessionId);
+    if (stateSesudah && stateSesudah.session.diagnosisStatus === 'ready') {
+      await db.setDiagnosisStatus(sessionId, 'idle');
+    }
+
     maybeTriggerDiagnosis(sessionId, last ? last.attemptCount : 0);
 
     res.json(await stateWithDevice(sessionId));

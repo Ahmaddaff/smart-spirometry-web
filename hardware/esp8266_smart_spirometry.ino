@@ -50,8 +50,9 @@ float conversionFactor = 0.325;
 // referensi bila ingin angka absolut FVC/FEV1 yang akurat.
 float volumeScale = 0.001;
 
-// Sampel direkam tiap 200 ms. 48 sampel = maksimal ~9,6 detik per tiupan.
-const int MAX_SAMPLES = 48;
+// Sampel direkam tiap 200 ms. 80 sampel = maksimal ~16 detik per tiupan,
+// melebihi batas 15 detik manuver ATS/ERS untuk orang dewasa.
+const int MAX_SAMPLES = 80;
 const unsigned long SAMPLE_INTERVAL_MS = 200;
 
 struct BlowSample {
@@ -228,9 +229,23 @@ void recordSample(unsigned long now, float volumeDeltaML) {
   lastSampleAt = now;
   pendingVolumeML = 0.0;
 
+  // FEV1: interpolasi linear antar dua sampel yang mengapit 1000 ms
+  // supaya tidak terikat pada grid 200 ms.
   if (!fev1Captured && elapsed >= 1000UL) {
-    fev1VolumeInternal = currentVolumeML;
-    fev1Captured = true;
+    if (sampleCount >= 2) {
+      unsigned long prevT = samples[sampleCount - 2].t;
+      float prevV = samples[sampleCount - 2].volume;
+      float curV = samples[sampleCount - 1].volume;
+      if (prevT < 1000UL && elapsed > prevT) {
+        float frac = (1000.0f - (float)prevT) / (float)(elapsed - prevT);
+        fev1VolumeInternal = (prevV + frac * (curV - prevV)) / volumeScale;
+        fev1Captured = true;
+      }
+    }
+    if (!fev1Captured) {
+      fev1VolumeInternal = currentVolumeML;
+      fev1Captured = true;
+    }
   }
 }
 

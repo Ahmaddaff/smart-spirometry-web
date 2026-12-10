@@ -61,6 +61,25 @@ async function init() {
   `);
 
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS accounts (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      username VARCHAR(50) NOT NULL UNIQUE,
+      password_hash VARCHAR(255) NOT NULL,
+      salt VARCHAR(64) NOT NULL,
+      name VARCHAR(120) NOT NULL,
+      age INT NOT NULL,
+      gender ENUM('L','P') NOT NULL,
+      height_cm INT NOT NULL,
+      weight_kg FLOAT NULL,
+      patient_id INT NULL,
+      session_token VARCHAR(128) NULL,
+      token_expires_at DATETIME NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_token (session_token)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  `);
+
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS sessions (
       id INT AUTO_INCREMENT PRIMARY KEY,
       patient_id INT NOT NULL,
@@ -188,6 +207,78 @@ async function getDeviceStatus(deviceId, maxAgeMs = 20000) {
     online: lastSeenAt != null && Date.now() - lastSeenAt <= maxAgeMs,
     lastSeenAt,
   };
+}
+
+function publicAccount(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    username: row.username,
+    name: row.name,
+    age: row.age,
+    gender: row.gender,
+    heightCm: row.height_cm,
+    weightKg: row.weight_kg == null ? null : Number(row.weight_kg),
+    patientId: row.patient_id == null ? null : Number(row.patient_id),
+  };
+}
+
+async function findAccountByUsername(username) {
+  const [rows] = await pool.query('SELECT * FROM accounts WHERE username = ? LIMIT 1', [username]);
+  return rows[0] || null;
+}
+
+async function findAccountByToken(token) {
+  if (!token) return null;
+  const [rows] = await pool.query(
+    'SELECT * FROM accounts WHERE session_token = ? AND token_expires_at > NOW() LIMIT 1',
+    [token]
+  );
+  return rows[0] || null;
+}
+
+async function createAccount({ username, passwordHash, salt, name, age, gender, heightCm, weightKg }) {
+  const [sudah] = await pool.query('SELECT id FROM accounts WHERE username = ? LIMIT 1', [username]);
+  if (sudah.length) return null;
+
+  const [pat] = await pool.query(
+    'INSERT INTO patients (name, age, gender, height_cm, weight_kg) VALUES (?, ?, ?, ?, ?)',
+    [name, age, gender, heightCm, weightKg || null]
+  );
+  try {
+    const [acc] = await pool.query(
+      `INSERT INTO accounts
+         (username, password_hash, salt, name, age, gender, height_cm, weight_kg, patient_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [username, passwordHash, salt, name, age, gender, heightCm, weightKg || null, pat.insertId]
+    );
+    return publicAccount({
+      id: acc.insertId,
+      username, name, age, gender,
+      height_cm: heightCm,
+      weight_kg: weightKg,
+      patient_id: pat.insertId,
+    });
+  } catch (err) {
+    if (err && err.code === 'ER_DUP_ENTRY') return null;
+    throw err;
+  }
+}
+
+async function setAccountToken(id, token, expiresAt) {
+  await pool.query(
+    'UPDATE accounts SET session_token = ?, token_expires_at = ? WHERE id = ?',
+    [token, expiresAt, id]
+  );
+}
+
+async function clearAccountToken(token) {
+  if (!token) return false;
+  const [res] = await pool.query(
+    'UPDATE accounts SET session_token = NULL, token_expires_at = NULL WHERE session_token = ?',
+    [token]
+  );
+  return res.affectedRows > 0;
 }
 
 async function createSession({ patient, deviceId, targetPef, clinical }) {
@@ -658,6 +749,11 @@ module.exports = {
   saveDiagnosis,
   setBlowPhase,
   syncPefSummary,
+  findAccountByUsername,
+  findAccountByToken,
+  createAccount,
+  setAccountToken,
+  clearAccountToken,
 
   completeSession,
   resetSession,

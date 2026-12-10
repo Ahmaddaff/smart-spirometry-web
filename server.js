@@ -4,6 +4,7 @@ const express = require('express');
 const cors = require('cors');
 const path = require('path');
 const http = require('http');
+const crypto = require('crypto');
 
 const config = require('./src/config');
 const db = require('./src/db');
@@ -365,9 +366,121 @@ async function stateWithDevice(sessionId) {
   return { ...state, device, attemptsRequired: config.session.attemptsRequired };
 }
 
+/* ───────────────── Akun pasien (username + password) ───────────────── */
+
+const TOKEN_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+function hashPassword(password, salt) {
+  return crypto.scryptSync(String(password), salt, 64).toString('hex');
+}
+
+function passwordCocok(password, row) {
+  const tersimpan = Buffer.from(row.password_hash, 'hex');
+  const dicoba = crypto.scryptSync(String(password), row.salt, tersimpan.length || 64);
+  return tersimpan.length === dicoba.length && crypto.timingSafeEqual(tersimpan, dicoba);
+}
+
+function amanAkun(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    username: row.username,
+    name: row.name,
+    age: row.age,
+    gender: row.gender,
+    heightCm: row.height_cm ?? row.heightCm,
+    weightKg: row.weight_kg ?? row.weightKg ?? null,
+    patientId: row.patient_id ?? row.patientId ?? null,
+  };
+}
+
+function tokenDariPermintaan(req) {
+  const header = String(req.headers.authorization || '');
+  if (header.startsWith('Bearer ')) return header.slice(7).trim();
+  return String(req.query.token || req.body?.token || '').trim();
+}
+
+async function keluarkanToken(account) {
+  const token = crypto.randomBytes(32).toString('hex');
+  const expired = new Date(Date.now() + TOKEN_AGE_MS);
+  await db.setAccountToken(account.id, token, expired);
+  return { token, expiresAt: expired.toISOString() };
+}
+
 // ------------------------------------------------------------------
 // Endpoint
 // ------------------------------------------------------------------
+
+app.post('/api/accounts', async (req, res) => {
+  const username = String(req.body.username || '').trim().toLowerCase();
+  if (!/^[a-z0-9._-]{3,30}$/.test(username)) {
+    return fail(res, 400, 'Username harus 3-30 karakter (huruf, angka, titik, underscore, strip).');
+  }
+  const password = String(req.body.password || '');
+  if (password.length < 6 || password.length > 128) {
+    return fail(res, 400, 'Password harus 6-128 karakter.');
+  }
+  const { patient, error } = validatePatient(req.body);
+  if (error) return fail(res, 400, error);
+
+  try {
+    const salt = crypto.randomBytes(16).toString('hex');
+    const account = await db.createAccount({
+      username,
+      passwordHash: hashPassword(password, salt),
+      salt,
+      name: patient.name,
+      age: patient.age,
+      gender: patient.gender,
+      heightCm: patient.heightCm,
+      weightKg: patient.weightKg,
+    });
+    if (!account) return fail(res, 409, 'Username sudah dipakai. Pilih username lain.');
+    const auth = await keluarkanToken(account);
+    res.status(201).json({ account: amanAkun(account), ...auth });
+  } catch (err) {
+    console.error('POST /api/accounts:', err.message);
+    fail(res, 500, err.message);
+  }
+});
+
+app.post('/api/accounts/login', async (req, res) => {
+  const username = String(req.body.username || '').trim().toLowerCase();
+  const password = String(req.body.password || '');
+  if (!username || !password) return fail(res, 400, 'Username dan password wajib diisi.');
+
+  try {
+    const row = await db.findAccountByUsername(username);
+    if (!row || !passwordCocok(password, row)) {
+      return fail(res, 401, 'Username atau password salah.');
+    }
+    const auth = await keluarkanToken(row);
+    res.json({ account: amanAkun(row), ...auth });
+  } catch (err) {
+    console.error('POST /api/accounts/login:', err.message);
+    fail(res, 500, err.message);
+  }
+});
+
+app.get('/api/accounts/me', async (req, res) => {
+  try {
+    const row = await db.findAccountByToken(tokenDariPermintaan(req));
+    if (!row) return fail(res, 401, 'Sesi akun tidak valid atau sudah kedaluwarsa.');
+    res.json({ account: amanAkun(row) });
+  } catch (err) {
+    fail(res, 500, err.message);
+  }
+});
+
+app.post('/api/accounts/logout', async (req, res) => {
+  try {
+    await db.clearAccountToken(tokenDariPermintaan(req));
+    res.json({ message: 'Berhasil keluar.' });
+  } catch (err) {
+    fail(res, 500, err.message);
+  }
+});
+
 
 app.get('/api/health', async (req, res) => {
   const dbHealth = await db.health();

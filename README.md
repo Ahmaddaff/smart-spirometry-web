@@ -9,6 +9,7 @@ Dashboard web untuk sistem IoT spirometer (ESP8266) dengan **diagnosa otomatis b
 | Fitur | Keterangan |
 |---|---|
 | **Multi-pasien** | Setiap sesi terikat ke satu pasien (nama, usia, gender, tinggi, berat). Tidak lagi memakai `patient_id = 1` global. |
+| **Akun pasien** | Tombol **Buat akun** / **Masuk** di header. Form akun meminta username, password, dan data pasien; semuanya langsung tersimpan ke database. Password di-hash memakai `scrypt` + salt acak, bukan disimpan plaintext. Setelah masuk, data pasien otomatis mengisi form "Pasien Baru". |
 | **Diagnosa AI otomatis** | Setelah `ATTEMPTS_REQUIRED` tiupan (default **3**), diagnosa langsung dijalankan dan tampil di dashboard tanpa klik apa pun. |
 | **Indikator zona klinis** | Badge utama, tabel, dan warna titik grafik memakai % PEF terhadap target prediksi pasien — hijau ≥80%, kuning 50–79%, merah <50%. Panduan "Cara Membaca Hasil" menyorot zona aktif beserta artinya. |
 | **Pemisahan tiupan otomatis** | Satu tiupan dipisahkan dari tiupan berikutnya berdasarkan jeda waktu **atau** saat tekanan turun kembali ke baseline. Aman untuk alat yang mengirim 1 nilai per tiupan maupun yang streaming. Payload berstatus `status` (dari firmware ESP8266) selalu dihitung sebagai tiupan baru. |
@@ -20,6 +21,33 @@ Dashboard web untuk sistem IoT spirometer (ESP8266) dengan **diagnosa otomatis b
 | **Laporan PDF ber-template** | Unduh hasil diagnosa memakai template "DIAGNOSA" (Cream Simple Modern Business Studio) — kop berisi judul, logo, kotak nama pasien, dan kaki berisi ketentuan + kontak. |
 | **Tema gelap / terang** | Toggle di header. Pilihan tersimpan di `localStorage` dan otomatis mengikuti setelan sistem bila belum pernah dipilih. |
 | **Aksesibilitas WCAG 2.1 AA** | Semua teks terverifikasi kontrasnya ≥ 4.5:1 pada kedua tema (154 elemen diperiksa otomatis). Font *Plus Jakarta Sans*, angka vital ekstra tebal + tabular. |
+
+---
+
+## Akun Pasien
+
+Tombol **Buat akun** dan **Masuk** berada di header dashboard (juga tersedia di
+menu ponsel). Saat membuat akun, form meminta:
+
+- `username` — 3–30 karakter, huruf/angka/titik/underscore/strip, otomatis huruf kecil
+- `password` — minimal 6 karakter, disimpan sebagai hash `scrypt` + salt acak 16 byte
+- data pasien — nama, usia, jenis kelamin, tinggi, berat (opsional)
+
+Data tersebut dibuatkan **baris `patients`** dan **baris `accounts`** sekaligus,
+jadi tidak perlu input ulang di form "Pasien Baru". Token login disimpan di
+`localStorage` dan berlaku 7 hari.
+
+Endpoint yang dipakai UI:
+
+| Method | Path | Fungsi |
+|---|---|---|
+| `POST` | `/api/accounts` | Buat akun + pasien, langsung mengembalikan token |
+| `POST` | `/api/accounts/login` | Masuk dengan username + password |
+| `GET` | `/api/accounts/me` | Cek token dan ambil profil akun |
+| `POST` | `/api/accounts/logout` | Cabut token aktif |
+
+Catatan: fitur ini adalah identitas lokal untuk mengisi data pasien, bukan
+pembatas akses klinis. Jangan memakai password yang sama dengan layanan lain.
 
 ---
 
@@ -767,6 +795,8 @@ sessions  (id, patient_id, device_id, target_pef, pef_best, pct_predicted, zone,
 test_logs (id, session_id, patient_id, device_id, pressure, zone_status, attempt_no,
            fvc, fev1, fev1_fvc_ratio, duration_ms, curve_json LONGTEXT, phase, created_at)
 diagnoses (id, session_id, patient_id, provider, model, severity, summary, payload JSON, latency_ms, created_at)
+accounts  (id, username UNIQUE, password_hash, salt, name, age, gender, height_cm,
+           weight_kg, patient_id, session_token, token_expires_at, created_at)
 ```
 
 `diagnosis_status`: `idle` → `pending` → `ready` | `error`.

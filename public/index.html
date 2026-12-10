@@ -1233,6 +1233,83 @@
   </div>
 </div>
 
+<!-- ══════════════ AKUN: BUAT / MASUK ══════════════ -->
+<div id="modal-akun" class="modal-mask fixed inset-0 z-50 items-center justify-center bg-[var(--c-overlay)] backdrop-blur-sm p-4">
+  <div class="bg-card border border-line rounded-2xl p-6 w-full max-w-md shadow-2xl max-h-[92vh] overflow-y-auto">
+    <div class="flex items-start justify-between mb-1">
+      <h2 class="text-lg font-bold text-accent">Buat Akun Pasien</h2>
+      <button type="button" onclick="tutupModalAkun()" class="text-sub hover:text-ink2 text-xl leading-none">&times;</button>
+    </div>
+    <p class="text-xs text-sub mb-4">Username, password, dan data pasien disimpan otomatis ke database.</p>
+    <form id="form-akun" class="space-y-3.5" onsubmit="buatAkun(event)">
+      <div>
+        <label class="block text-[12px] font-semibold text-ink2 mb-1">Username <span class="text-rose-400">*</span></label>
+        <input required id="akun-username" minlength="3" maxlength="30" pattern="[A-Za-z0-9._\-]{3,30}" class="w-full bg-elev2 border border-line rounded-lg px-3 py-2 text-sm text-ink placeholder-sub2 focus:outline-none focus:border-accent" placeholder="mis. dafanda21">
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-[12px] font-semibold text-ink2 mb-1">Password <span class="text-rose-400">*</span></label>
+          <input required type="password" id="akun-password" minlength="6" maxlength="128" class="w-full bg-elev2 border border-line rounded-lg px-3 py-2 text-sm text-ink focus:outline-none focus:border-accent" placeholder="Minimal 6 karakter">
+        </div>
+        <div>
+          <label class="block text-[12px] font-semibold text-ink2 mb-1">Ulangi password <span class="text-rose-400">*</span></label>
+          <input required type="password" id="akun-password2" minlength="6" maxlength="128" class="w-full bg-elev2 border border-line rounded-lg px-3 py-2 text-sm text-ink focus:outline-none focus:border-accent" placeholder="Sama seperti di atas">
+        </div>
+      </div>
+      <hr class="border-line">
+      <div>
+        <label class="block text-[12px] font-semibold text-ink2 mb-1">Nama Lengkap <span class="text-rose-400">*</span></label>
+        <input required id="akun-nama" maxlength="120" class="w-full bg-elev2 border border-line rounded-lg px-3 py-2 text-sm text-ink placeholder-sub2 focus:outline-none focus:border-accent" placeholder="Contoh: Ahmad Dafanda">
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-[12px] font-semibold text-ink2 mb-1">Usia <span class="text-rose-400">*</span></label>
+          <input required type="number" id="akun-usia" min="1" max="120" class="w-full bg-elev2 border border-line rounded-lg px-3 py-2 text-sm text-ink focus:outline-none focus:border-accent" placeholder="21">
+        </div>
+        <div>
+          <label class="block text-[12px] font-semibold text-ink2 mb-1">Jenis Kelamin <span class="text-rose-400">*</span></label>
+          <select id="akun-gender" class="w-full bg-elev2 border border-line rounded-lg px-3 py-2 text-sm text-ink focus:outline-none focus:border-accent">
+            <option value="L">Laki-laki</option><option value="P">Perempuan</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-[12px] font-semibold text-ink2 mb-1">Tinggi (cm) <span class="text-rose-400">*</span></label>
+          <input required type="number" id="akun-tinggi" min="80" max="230" class="w-full bg-elev2 border border-line rounded-lg px-3 py-2 text-sm text-ink focus:outline-none focus:border-accent" placeholder="177">
+        </div>
+        <div>
+          <label class="block text-[12px] font-semibold text-ink2 mb-1">Berat (kg)</label>
+          <input type="number" id="akun-berat" min="10" max="300" step="0.1" class="w-full bg-elev2 border border-line rounded-lg px-3 py-2 text-sm text-ink focus:outline-none focus:border-accent" placeholder="64">
+        </div>
+      </div>
+      <p id="akun-error" class="text-[12px] text-rose-400 hidden"></p>
+      <button type="submit" id="btn-submit-akun" class="w-full bg-accent hover:brightness-110 text-accent-ink font-bold py-2.5 rounded-xl transition-all shadow-md">Buat Akun</button>
+    </form>
+  </div>
+</div>
+
+<div id="modal-masuk" class="modal-mask fixed inset-0 z-50 items-center justify-center bg-[var(--c-overlay)] backdrop-blur-sm p-4">
+  <div class="bg-card border border-line rounded-2xl p-6 w-full max-w-sm shadow-2xl">
+    <div class="flex items-start justify-between mb-1">
+      <h2 class="text-lg font-bold text-accent">Masuk ke Akun</h2>
+      <button type="button" onclick="tutupModalMasuk()" class="text-sub hover:text-ink2 text-xl leading-none">&times;</button>
+    </div>
+    <form id="form-masuk" class="space-y-3.5 mt-3" onsubmit="masukAkun(event)">
+      <div>
+        <label class="block text-[12px] font-semibold text-ink2 mb-1">Username</label>
+        <input required id="masuk-username" maxlength="30" class="w-full bg-elev2 border border-line rounded-lg px-3 py-2 text-sm text-ink focus:outline-none focus:border-accent">
+      </div>
+      <div>
+        <label class="block text-[12px] font-semibold text-ink2 mb-1">Password</label>
+        <input required type="password" id="masuk-password" maxlength="128" class="w-full bg-elev2 border border-line rounded-lg px-3 py-2 text-sm text-ink focus:outline-none focus:border-accent">
+      </div>
+      <p id="masuk-error" class="text-[12px] text-rose-400 hidden"></p>
+      <button type="submit" id="btn-submit-masuk" class="w-full bg-accent hover:brightness-110 text-accent-ink font-bold py-2.5 rounded-xl transition-all shadow-md">Masuk</button>
+    </form>
+  </div>
+</div>
+
 <!-- ══════════════ APLIKASI ══════════════ -->
   <!-- Header: mekanisme nav about-us (bar penuh + latar kaca buram) dengan
        identitas "Smart Spirometry" seperti tampilan awal dashboard. -->
@@ -1248,6 +1325,10 @@
         <span id="pill-device" class="chip device-off hidden sm:inline-flex" aria-label="Status perangkat: OFF"><span class="device-dot"></span>Perangkat: OFF</span>
         <button onclick="resetSesi()" class="app-nav-btn bahaya hidden sm:inline-flex">Reset Data</button>
         <button onclick="akhiriSesi()" class="app-nav-btn peringatan hidden sm:inline-flex">Akhiri Sesi</button>
+        <button onclick="bukaModalAkun()" class="app-nav-btn akun-tamu hidden sm:inline-flex">Buat akun</button>
+        <button onclick="bukaModalMasuk()" class="app-nav-btn akun-tamu hidden sm:inline-flex">Masuk</button>
+        <span id="chip-akun" class="chip device-on akun-sudah hidden sm:inline-flex"></span>
+        <button onclick="keluarAkun()" class="app-nav-btn akun-sudah hidden sm:inline-flex">Keluar</button>
         <button onclick="bukaModal()" class="app-nav-btn utama">+ Pasien Baru</button>
         <button id="mobile-menu-toggle" type="button" class="app-nav-btn lg:hidden"
                 aria-expanded="false" aria-controls="mobile-menu" onclick="toggleMenu()">Menu</button>
@@ -1264,6 +1345,9 @@
           <span id="pill-device-mobile" class="chip device-off justify-center" aria-label="Status perangkat: OFF"><span class="device-dot"></span>Perangkat: OFF</span>
           <button onclick="resetSesi()" class="app-nav-btn bahaya justify-center">Reset Data</button>
           <button onclick="akhiriSesi()" class="app-nav-btn peringatan justify-center">Akhiri Sesi</button>
+          <button onclick="bukaModalAkun()" class="app-nav-btn akun-tamu justify-center">Buat akun</button>
+          <button onclick="bukaModalMasuk()" class="app-nav-btn akun-tamu justify-center">Masuk</button>
+          <button onclick="keluarAkun()" class="app-nav-btn akun-sudah justify-center">Keluar</button>
         </div>
       </div>
     </div>
@@ -1692,6 +1776,143 @@ async function api(url, options) {
   return body;
 }
 
+/* ───────────────── Akun pasien ───────────────── */
+const AKUN_TOKEN_KEY = 'spirometry-account-token';
+let akunSaya = null;
+
+function tokenAkun() {
+  try { return localStorage.getItem(AKUN_TOKEN_KEY) || ''; } catch { return ''; }
+}
+function simpanTokenAkun(token) {
+  try { localStorage.setItem(AKUN_TOKEN_KEY, token); } catch { /* mode privat */ }
+}
+function hapusTokenAkun() {
+  try { localStorage.removeItem(AKUN_TOKEN_KEY); } catch { /* mode privat */ }
+}
+function headerAkun() {
+  document.querySelectorAll('.akun-tamu').forEach((b) => { b.style.display = akunSaya ? 'none' : ''; });
+  document.querySelectorAll('.akun-sudah').forEach((b) => { b.style.display = akunSaya ? '' : 'none'; });
+  const chip = el('chip-akun');
+  if (chip) chip.textContent = akunSaya ? `Akun: ${akunSaya.username}` : '';
+}
+function isiFormPasienDariAkun() {
+  if (!akunSaya) return;
+  const pasang = (id, nilai) => { const node = el(id); if (node && nilai != null) node.value = nilai; };
+  pasang('in-nama', akunSaya.name);
+  pasang('in-usia', akunSaya.age);
+  pasang('in-gender', akunSaya.gender);
+  pasang('in-tinggi', akunSaya.heightCm);
+  pasang('in-berat', akunSaya.weightKg);
+}
+function apiAkun(url, options = {}) {
+  const headers = new Headers(options.headers || {});
+  const token = tokenAkun();
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  return api(url, { ...options, headers });
+}
+function tampilErrorAkun(id, pesan) {
+  const node = el(id);
+  if (!node) return;
+  node.textContent = pesan || '';
+  node.classList.toggle('hidden', !pesan);
+}
+function terimaAkun(payload) {
+  simpanTokenAkun(payload.token);
+  akunSaya = payload.account;
+  headerAkun();
+  isiFormPasienDariAkun();
+  el('modal-akun').classList.remove('open');
+  el('modal-masuk').classList.remove('open');
+}
+function bukaModalAkun() {
+  tampilErrorAkun('akun-error', '');
+  el('modal-akun').classList.add('open');
+  setTimeout(() => el('akun-username').focus(), 60);
+}
+function tutupModalAkun() { el('modal-akun').classList.remove('open'); }
+function bukaModalMasuk() {
+  tampilErrorAkun('masuk-error', '');
+  el('modal-masuk').classList.add('open');
+  setTimeout(() => el('masuk-username').focus(), 60);
+}
+function tutupModalMasuk() { el('modal-masuk').classList.remove('open'); }
+
+async function buatAkun(event) {
+  event.preventDefault();
+  const password = el('akun-password').value;
+  if (password !== el('akun-password2').value) {
+    return tampilErrorAkun('akun-error', 'Password dan ulangan password berbeda.');
+  }
+  const tombol = el('btn-submit-akun');
+  tombol.disabled = true; tombol.textContent = 'Membuat akun…';
+  tampilErrorAkun('akun-error', '');
+  try {
+    const payload = await api('/api/accounts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: el('akun-username').value.trim(),
+        password,
+        name: el('akun-nama').value.trim(),
+        age: Number(el('akun-usia').value),
+        gender: el('akun-gender').value,
+        heightCm: Number(el('akun-tinggi').value),
+        weightKg: el('akun-berat').value ? Number(el('akun-berat').value) : null,
+      }),
+    });
+    terimaAkun(payload);
+    el('form-akun').reset();
+  } catch (err) {
+    tampilErrorAkun('akun-error', err.message);
+  } finally {
+    tombol.disabled = false; tombol.textContent = 'Buat Akun';
+  }
+}
+
+async function masukAkun(event) {
+  event.preventDefault();
+  const tombol = el('btn-submit-masuk');
+  tombol.disabled = true; tombol.textContent = 'Masuk…';
+  tampilErrorAkun('masuk-error', '');
+  try {
+    const payload = await api('/api/accounts/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: el('masuk-username').value.trim(),
+        password: el('masuk-password').value,
+      }),
+    });
+    terimaAkun(payload);
+    el('form-masuk').reset();
+  } catch (err) {
+    tampilErrorAkun('masuk-error', err.message);
+  } finally {
+    tombol.disabled = false; tombol.textContent = 'Masuk';
+  }
+}
+
+async function keluarAkun() {
+  try { await apiAkun('/api/accounts/logout', { method: 'POST' }); } catch { /* abaikan */ }
+  hapusTokenAkun();
+  akunSaya = null;
+  headerAkun();
+}
+
+async function muatAkun() {
+  if (!tokenAkun()) { headerAkun(); return; }
+  try {
+    const hasil = await apiAkun('/api/accounts/me');
+    akunSaya = hasil.account;
+    headerAkun();
+    isiFormPasienDariAkun();
+  } catch {
+    hapusTokenAkun();
+    akunSaya = null;
+    headerAkun();
+  }
+}
+
 /* ───────────────── Boot ───────────────── */
 
 async function boot() {
@@ -1705,6 +1926,7 @@ async function boot() {
     console.error(err);
   }
 
+  muatAkun();
   renderDots(0);
   refreshDeviceStatus();
   if (state.deviceTimer) clearInterval(state.deviceTimer);
@@ -1845,6 +2067,9 @@ async function refresh() {
  * langsung mengadopsi sesi lain yang masih aktif.
  */
 async function sinkronSesiAktif() {
+  // Belum ada sesi: boot sudah mengecek sekali. Tanpa jaga ini, polling
+  // memutar /api/session/active yang 404 dan memenuhi console dengan error.
+  if (!state.sessionId) return;
   if (state.sesiSengajaDitutup || state.busy || judulSebelumPdf) return;
   const gen = state.generasi;
   try {

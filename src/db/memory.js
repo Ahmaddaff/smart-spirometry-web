@@ -25,8 +25,9 @@ const store = {
   sessions: [],
   logs: [],
   diagnoses: [],
+  accounts: [],
   heartbeats: new Map(),
-  seq: { patient: 0, session: 0, log: 0, diagnosis: 0 },
+  seq: { patient: 0, session: 0, log: 0, diagnosis: 0, account: 0 },
 };
 
 function nextId(kind) {
@@ -61,6 +62,76 @@ async function getDeviceStatus(deviceId, maxAgeMs = 20000) {
     online: lastSeenAt != null && Date.now() - lastSeenAt <= maxAgeMs,
     lastSeenAt,
   };
+}
+
+function publicAccount(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    username: row.username,
+    name: row.name,
+    age: row.age,
+    gender: row.gender,
+    heightCm: row.height_cm,
+    weightKg: row.weight_kg ?? null,
+    patientId: row.patient_id ?? null,
+  };
+}
+
+async function findAccountByUsername(username) {
+  return store.accounts.find((a) => a.username === username) || null;
+}
+
+async function findAccountByToken(token) {
+  if (!token) return null;
+  return store.accounts.find(
+    (a) => a.session_token === token && a.token_expires_at > Date.now()
+  ) || null;
+}
+
+async function createAccount({ username, passwordHash, salt, name, age, gender, heightCm, weightKg }) {
+  if (store.accounts.some((a) => a.username === username)) return null;
+
+  const patientRow = {
+    id: nextId('patient'),
+    name, age, gender,
+    height_cm: heightCm,
+    weight_kg: weightKg || null,
+    created_at: new Date(),
+  };
+  store.patients.push(patientRow);
+
+  const row = {
+    id: nextId('account'),
+    username,
+    password_hash: passwordHash,
+    salt,
+    name, age, gender,
+    height_cm: heightCm,
+    weight_kg: weightKg || null,
+    patient_id: patientRow.id,
+    session_token: null,
+    token_expires_at: 0,
+    created_at: new Date(),
+  };
+  store.accounts.push(row);
+  return publicAccount(row);
+}
+
+async function setAccountToken(id, token, expiresAt) {
+  const row = store.accounts.find((a) => a.id === id);
+  if (!row) return false;
+  row.session_token = token;
+  row.token_expires_at = expiresAt instanceof Date ? expiresAt.getTime() : Number(expiresAt);
+  return true;
+}
+
+async function clearAccountToken(token) {
+  const row = store.accounts.find((a) => a.session_token === token);
+  if (!row) return false;
+  row.session_token = null;
+  row.token_expires_at = 0;
+  return true;
 }
 
 async function createSession({ patient, deviceId, targetPef, clinical }) {
@@ -448,6 +519,11 @@ module.exports = {
   setDiagnosisStatus,
   saveDiagnosis,
   syncPefSummary,
+  findAccountByUsername,
+  findAccountByToken,
+  createAccount,
+  setAccountToken,
+  clearAccountToken,
 
   setBlowPhase,
   completeSession,

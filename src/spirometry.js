@@ -87,7 +87,7 @@ function zoneKeyFromDeviceStatus(status) {
  * hardware/esp8266_smart_spirometry.ino agar LED alat dan dashboard
  * tidak berbeda penilaian.
  */
-const ZONE_ABSOLUT = { merah: 500, kuning: 800 };
+const ZONE_ABSOLUT = { merah: 300, kuning: 480 };
 
 /**
  * Zona dari nilai absolut (menyamakan dengan firmware) - dipakai sebagai

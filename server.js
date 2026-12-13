@@ -158,13 +158,22 @@ function normalizeSpirometry(body) {
 
   const fvc = angka(b.fvc ?? b.fvcL, 0.2, 10);
   const fev1 = angka(b.fev1, 0.2, 10);
-  let fev1FvcRatio = angka(b.fev1_fvc_ratio ?? b.fev1FvcRatio, 0.1, 1.2);
+  let fev1FvcRatio = angka(
+    b.fev1_fvc_ratio ??
+      b.fev1FvcRatio ??
+      (b.ratio != null && b.ratio !== '' ? Number(b.ratio) / 100 : null),
+    0.1,
+    1.2
+  );
   if (fev1FvcRatio == null && fvc != null && fev1 != null) {
     fev1FvcRatio = Math.round((fev1 / fvc) * 1000) / 1000;
   }
 
   let durationMs = null;
-  const rawDuration = b.duration_ms ?? b.durationMs;
+  const rawDuration =
+    b.duration_ms ??
+    b.durationMs ??
+    (b.duration != null && b.duration !== '' ? Number(b.duration) * 1000 : null);
   if (rawDuration !== '' && rawDuration != null) {
     const d = Number(rawDuration);
     if (Number.isFinite(d) && d >= 0 && d <= 60000) durationMs = Math.round(d);
@@ -176,8 +185,11 @@ function normalizeSpirometry(body) {
   let samples = null;
   if (Array.isArray(b.samples) && b.samples.length) {
     const maks = 120;
+    const pakaiDetik = b.duration != null && b.duration_ms == null && b.durationMs == null;
     samples = b.samples.slice(0, maks).map((s) => {
-      const t = Number(s && (s.t ?? s.time));
+      const tMentah = Number(s && (s.t ?? s.time));
+      // Firmware mengirim t dalam detik; simulator lama mengirim dalam ms.
+      const t = pakaiDetik ? tMentah * 1000 : tMentah;
       const f = Number(s && (s.f ?? s.flow));
       const v = Number(s && (s.v ?? s.volume));
       if (![t, f, v].every(Number.isFinite) || t < 0 || v < 0) return null;
@@ -195,7 +207,12 @@ function normalizeSpirometry(body) {
 }
 
 /** Bungkus tipis supaya endpoint memakai satu sumber kalibrasi dengan DB. */
-function calibratedPressure(pressure, spirometry) {
+function calibratedPressure(pressure, spirometry, body) {
+  // Firmware mengirim PEF final dari alat. Jangan hitung ulang dari puncak
+  // kurva dengan gain empiris yang berbeda dengan perhitungan di alat.
+  const dariFirmware =
+    body && body.duration != null && body.duration_ms == null && body.durationMs == null;
+  if (dariFirmware) return Number(pressure);
   return calibratePefFromSamples(pressure, spirometry && spirometry.samples);
 }
 
@@ -644,7 +661,7 @@ app.post('/api/data', async (req, res) => {
 
     const deviceZone = req.body.status || req.body.zone || null;
     const spirometry = normalizeSpirometry(req.body);
-    const pressure = calibratedPressure(pressureMentah, spirometry);
+    const pressure = calibratedPressure(pressureMentah, spirometry, req.body);
     if (spirometry && req.body.phase == null && req.body.fase == null) {
       // Alat tidak punya tombol fase; phase diambil dari pilihan di dashboard.
       const sesi = await db.getSessionRow(sessionId);

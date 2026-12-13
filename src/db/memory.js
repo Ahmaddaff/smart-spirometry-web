@@ -293,7 +293,7 @@ async function getSessionState(id) {
     .map((log) => {
       // Sama seperti driver MySQL: PEF lama turunan volume dikalibrasi ulang
       // dari puncak kurva supaya capaian tidak menggelembung.
-      const pressure = calibratePefFromSamples(log.pressure, log.curve_json);
+      const pressure = Number(log.pressure);
       const pct = percentOfPredicted(pressure, session.target_pef);
       const zone = zoneFromPercent(pct);
       // Zona yang dikirim perangkat (LED alat) disimpan terpisah supaya

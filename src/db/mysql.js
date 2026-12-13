@@ -454,7 +454,7 @@ async function getSessionState(id) {
     }
     // Data firmware lama memakai PEF turunan volume yang bisa jauh di atas
     // aliran puncak. Kalibrasi saat dibaca supaya capaian tidak >200%.
-    const pressure = calibratePefFromSamples(log.pressure, samples);
+    const pressure = Number(log.pressure);
     const pct = percentOfPredicted(pressure, session.target_pef);
     const zone = zoneFromPercent(pct);
     // Zona yang dikirim perangkat (LED alat) disimpan terpisah supaya

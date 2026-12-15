@@ -3344,6 +3344,19 @@ function renderDiagnosis(data) {
         : ''
     }
 
+    ${
+      diag.possible_conditions && diag.possible_conditions.length
+        ? `<div class="rounded-xl border border-line bg-card p-4 mt-3">
+             <div class="flex items-center gap-2 mb-2">
+               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21V8a4 4 0 0 0-4-4H5v5a7 7 0 0 0 7 7Z"/><path d="M12 21V8a4 4 0 0 1 4-4h3v5a7 7 0 0 1-7 7Z"/></svg>
+               <h4 class="text-[12px] font-bold uppercase tracking-widest text-sub">Dugaan Penyakit — estimasi persentase</h4>
+             </div>
+             ${conditions}
+             <p class="text-[11px] text-sub2 mt-2 leading-relaxed">Persentase adalah estimasi probabilistik berdasarkan pola spirometri, bukan diagnosis pasti. Konfirmasi tetap diperlukan dari tenaga medis.</p>
+           </div>`
+        : ''
+    }
+
     <div class="lap-toolbar mt-4">
       <p class="text-[12px] font-bold uppercase tracking-widest text-sub">Rincian Laporan</p>
       <div class="flex items-center gap-1">

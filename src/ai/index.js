@@ -47,6 +47,7 @@ D Pola: Normal; Obstruktif (rasio turun → asma/PPOK/bronkitis kronis/emfisema)
 
 Aturan isian:
 - "possible_conditions" WAJIB berisi keenam kondisi pada panel di atas, masing-masing dengan "probability" 0-100 dan "likelihood" yang konsisten (>=70 Tinggi, 40-69 Sedang, <40 Rendah). "spirometry.possible_diagnoses" memakai nama dan persentase yang sama persis; jangan membuat dua daftar yang berbeda.
+- "summary" WAJIB menyebut nama penyakit pernapasan yang paling mungkin beserta persentasenya (maksimal 2 kondisi, mis. "Asma 65%"), tetap ringkas dan tanpa menyebutkan obat.
 - Catatan angka (FVC, FEV1, rasio, LLN, z, PEF, variasi antar tiupan) cukup dituliskan ringkas sebagai teks dasar untuk pemeriksaan lanjutan. Jangan mengarang nilai atau menambah kesimpulan di luar data yang diberikan.
 - "severity_basis" harus menyebut FEV1 bila keparahan dihitung server dari FEV1, walaupun PEF berada di zona hijau; jangan menyiratkan PEF yang menentukan keparahan.
 - "confidence" berupa bilangan bulat 0-100 (bukan 0-1).

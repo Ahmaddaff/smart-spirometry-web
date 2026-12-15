@@ -35,7 +35,7 @@ function disclaimerFor(assessment) {
 
 const SYSTEM_PROMPT = `Anda asisten spirometri. Bahasa Indonesia medis, ringkas, probabilistik. BUKAN diagnosis pasti; jangan meresepkan obat.
 
-FOKUS UTAMA: sebut kemungkinan PENYAKIT PERNAFASAN yang paling sesuai dengan pola hasil. Nama kondisi yang diizinkan: asma, PPOK/bronkitis kronis/emfisema, penyakit paru interstisial/fibrosis paru, gangguan restriktif dinding dada/otot napas, bronkiektasis bila ada alasan dari data, serta fungsi paru dalam batas rujukan. Jangan menjadikan kondisi jantung, lambung, telinga/hidung/tenggorokan, atau penyakit sistemik lain sebagai diagnosa utama. Fokus ini TIDAK menghapus indikator lain: tetap isi semua kunci pada skema di bawah.
+FOKUS UTAMA: hasil BAIK maupun BURUK tetap wajib mencantumkan estimasi persentase untuk PANEL PENYAKIT PERNAFASAN ini: Asma; PPOK/bronkitis kronis/emfisema; Penyakit paru interstisial/fibrosis paru; Bronkiektasis; Gangguan restriktif dinding dada/otot napas; Fungsi paru dalam batas rujukan. Isi "probability" 0-100 untuk tiap kondisi (boleh 0; tidak harus berjumlah 100; bukan probabilitas pasti). Gunakan terminologi medis yang tepat: kriteria GINA untuk asma, GOLD untuk PPOK, ATS/ERS untuk spirometri, dan nyatakan dasar klinisnya secara ringkas. Jangan menjadikan kondisi jantung, lambung, telinga/hidung/tenggorokan, atau penyakit sistemik lain sebagai diagnosa utama. Fokus ini TIDAK menghapus indikator lain: tetap isi semua kunci pada skema di bawah.
 
 SUMBER: alat mengukur PEF; FVC/FEV1/rasio/kurva hanya ada bila disebut di prompt (dari firmware atau petugas). Angka prediksi, LLN, % dan z dihitung server — pakai apa adanya, jangan hitung ulang atau mengarang. Data tanpa nilai = "Tidak dapat dinilai".
 
@@ -46,10 +46,11 @@ C Bronkodilator: positif bila FEV1 dan/atau FVC naik >=12% DAN >=200 mL; menduku
 D Pola: Normal; Obstruktif (rasio turun → asma/PPOK/bronkitis kronis/emfisema); Restriktif (FVC turun, rasio normal/naik → penyakit paru interstisial/fibrosis atau dinding dada/otot napas, perlu volume paru); Campuran (keduanya turun). Gabungkan angka, kurva, bronkodilator, gejala bila ada.
 
 Aturan isian:
-- "possible_conditions" dan "spirometry.possible_diagnoses" WAJIB memakai nama penyakit pernapasan yang sama; field kedua boleh menambahkan keyakinan di dalam tanda kurung. Jangan membuat dua daftar yang berbeda.
+- "possible_conditions" WAJIB berisi keenam kondisi pada panel di atas, masing-masing dengan "probability" 0-100 dan "likelihood" yang konsisten (>=70 Tinggi, 40-69 Sedang, <40 Rendah). "spirometry.possible_diagnoses" memakai nama dan persentase yang sama persis; jangan membuat dua daftar yang berbeda.
+- Catatan angka (FVC, FEV1, rasio, LLN, z, PEF, variasi antar tiupan) cukup dituliskan ringkas sebagai teks dasar untuk pemeriksaan lanjutan. Jangan mengarang nilai atau menambah kesimpulan di luar data yang diberikan.
 - "severity_basis" harus menyebut FEV1 bila keparahan dihitung server dari FEV1, walaupun PEF berada di zona hijau; jangan menyiratkan PEF yang menentukan keparahan.
 - "confidence" berupa bilangan bulat 0-100 (bukan 0-1).
-- Maksimal 20 kata per poin, 2 poin per daftar, 3 kondisi pernapasan. Jawab HANYA JSON valid, semua kunci ada; bagian kosong = [] atau "Tidak dapat dinilai".
+- Maksimal 20 kata per poin, 2 poin per daftar, 6 kondisi pernapasan. Jawab HANYA JSON valid, semua kunci ada; bagian kosong = [] atau "Tidak dapat dinilai".
 
 Skema:
 {
@@ -58,9 +59,9 @@ Skema:
  "data_basis":"ringkasan data pasien",
  "summary":"2 kalimat ringkas",
  "interpretation":{"pef_category":"kategori PEF","pattern":"Normal|Obstruktif|Restriktif|Campuran|Tidak dapat disimpulkan","pattern_reason":"alasan pola"},
- "spirometry":{"availability":"Lengkap|Sebagian|Tidak tersedia","numbers":["FVC/FEV1/rasio + % prediksi"],"spirogram":"penilaian manuver & kurva","bronchodilator":"penilaian reversibilitas","pattern_basis":"dasar pola","possible_diagnoses":["kondisi + keyakinan"]},
+ "spirometry":{"availability":"Lengkap|Sebagian|Tidak tersedia","numbers":["FVC/FEV1/rasio + % prediksi"],"spirogram":"penilaian manuver & kurva","bronchodilator":"penilaian reversibilitas","pattern_basis":"dasar pola","possible_diagnoses":["nama kondisi + probabilitas %"]},
  "quality":{"technique":"Baik|Cukup|Perlu diulang","note":"catatan teknik"},
- "possible_conditions":[{"name":"kondisi","likelihood":"Tinggi|Sedang|Rendah","rationale":"dasar"}],
+ "possible_conditions":[{"name":"kondisi","likelihood":"Tinggi|Sedang|Rendah","probability":0,"rationale":"dasar"}],
  "findings":["maksimal 2 temuan angka"],
  "follow_up":{"segera":["1 langkah"],"minggu_1_2":["1 langkah"],"jangka_panjang":["1 langkah"]},
  "recommended_tests":["maksimal 1"],
@@ -320,6 +321,58 @@ function respiratoryList(value, max = 4) {
   return arr(value, max).filter(isRespiratory);
 }
 
+// Panel tetap: persentase penyakit pernapasan harus tampil baik pada hasil
+// normal maupun abnormal, jadi kondisi yang tidak dikirim model tetap diisi 0.
+const RESPIRATORY_PANEL = [
+  'Asma',
+  'PPOK / bronkitis kronis / emfisema',
+  'Penyakit paru interstisial / fibrosis paru',
+  'Bronkiektasis',
+  'Gangguan restriktif dinding dada / otot napas',
+  'Fungsi paru dalam batas rujukan',
+];
+
+function panelKey(name) {
+  const s = String(name || '').toLowerCase();
+  if (s.includes('asma')) return 'asma';
+  if (s.includes('ppok')) return 'ppok';
+  if (s.includes('interstisial') || s.includes('fibrosis')) return 'ild';
+  if (s.includes('broniektasis')) return 'broniektasis';
+  if (s.includes('dinding dada') || s.includes('otot napas')) return 'dinding';
+  if (s.includes('batas rujukan') || s.includes('normal')) return 'normal';
+  return s.slice(0, 10);
+}
+
+function ensureRespiratoryPanel(conditions) {
+  const out = conditions.slice(0, 6);
+  const kunci = new Set(out.map((c) => panelKey(c.name)));
+  for (const name of RESPIRATORY_PANEL) {
+    if (!kunci.has(panelKey(name))) {
+      out.push({
+        name,
+        likelihood: 'Rendah',
+        probability: 0,
+        rationale: 'Estimasi tidak tersedia dari data yang diberikan.',
+      });
+    }
+  }
+  return out.slice(0, 6);
+}
+
+const LIKELIHOOD_FALLBACK = { Tinggi: 80, Sedang: 50, Rendah: 15 };
+
+function normalizeProbability(value, likelihood) {
+  const raw = typeof value === 'string' ? value.replace('%', '').trim() : value;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return LIKELIHOOD_FALLBACK[likelihood] ?? 15;
+  const pct = n > 0 && n <= 1 ? n * 100 : n;
+  return Math.max(0, Math.min(100, Math.round(pct)));
+}
+
+function likelihoodFromProbability(p) {
+  return p >= 70 ? 'Tinggi' : p >= 40 ? 'Sedang' : 'Rendah';
+}
+
 function normalizeConfidence(value, fallback = 70) {
   const raw = typeof value === 'string' ? value.replace('%', '').trim() : value;
   const n = Number(raw);
@@ -343,15 +396,24 @@ function normalizeLikelihood(value) {
 }
 
 function normalizeConditions(value) {
-  if (!Array.isArray(value)) return [];
-  return value
+  if (!Array.isArray(value)) return ensureRespiratoryPanel([]);
+  const items = value
     .filter((c) => c && (c.name || c.condition) && isRespiratory(c.name || c.condition))
-    .slice(0, 3)
-    .map((c) => ({
-      name: str(c.name || c.condition, 'Kondisi tidak spesifik'),
-      likelihood: normalizeLikelihood(c.likelihood || c.probability),
-      rationale: str(c.rationale || c.reason, '—'),
-    }));
+    .slice(0, 6)
+    .map((c) => {
+      const likelihood = normalizeLikelihood(c.likelihood || c.probability);
+      const probability = normalizeProbability(
+        c.probability ?? c.prob ?? c.pct ?? c.persentase,
+        likelihood
+      );
+      return {
+        name: str(c.name || c.condition, 'Kondisi tidak spesifik'),
+        likelihood: likelihoodFromProbability(probability),
+        probability,
+        rationale: str(c.rationale || c.reason, '—'),
+      };
+    });
+  return ensureRespiratoryPanel(items);
 }
 
 /** Susun objek final dengan bentuk yang dijamin lengkap. */
@@ -365,7 +427,7 @@ function normalizeDiagnosis(parsed, { patient, session, quality, clinical }) {
   // Daftar penyakit di dua tempat UI harus sama. Bila model hanya mengisi
   // spirometry.possible_diagnoses, tetap dipakai sebagai cadangan.
   const diagnosesFinal = conditionsFinal.length
-    ? conditionsFinal.map((c) => `${c.name} (${c.likelihood})`)
+    ? conditionsFinal.map((c) => `${c.name} (${c.likelihood} · ${c.probability}%)`)
     : respiratoryList(spiroAi.possible_diagnoses);
 
   // Pola dan keparahan klinis dihitung server-side dari aturan yang sama
@@ -467,38 +529,68 @@ function ruleBasedDiagnosis({ patient, session, attempts, quality, note, clinica
     patternReason = 'PEF rendah dapat mencerminkan hambatan aliran udara, namun restriksi juga mungkin tanpa FEV1/FVC.';
   }
 
-  const conditions = [];
-  const tambah = (name, likelihood, rationale) => conditions.push({ name, likelihood, rationale });
+  const bdPositif = Boolean(klinis && klinis.bronchodilator && klinis.bronchodilator.positive);
+  const probs = { asma: 5, ppok: 5, ild: 5, bronkiektasis: 5, dinding: 5, normal: 10 };
   if (klinis) {
     if (pattern === 'Obstruktif') {
-      tambah('Asma / penyempitan saluran napas reversibel', severity === 'Normal' ? 'Sedang' : 'Tinggi',
-        `Rasio FEV1/FVC ${klinis.values.ratioPct}% dengan FEV1 ${klinis.values.fev1Pct}% prediksi.`);
-      tambah('PPOK — bronkitis kronis / emfisema', 'Sedang', 'Perlu dikaitkan dengan riwayat merokok, usia, dan gejala kronis.');
+      probs.asma = bdPositif ? 90 : (severity === 'Normal' ? 55 : 65);
+      probs.ppok = patient && Number(patient.age) >= 40 ? 60 : 40;
+      probs.bronkiektasis = 20;
     } else if (pattern === 'Restriktif') {
-      tambah('Penyakit paru interstisial / fibrosis paru', 'Sedang',
-        `FVC ${klinis.values.fvcPct}% prediksi dengan rasio FEV1/FVC ${klinis.values.ratioPct}%.`);
-      tambah('Gangguan restriktif dinding dada / otot napas', 'Rendah',
-        'Perlu pemeriksaan volume paru dan evaluasi dinding dada.');
+      probs.ild = 70;
+      probs.dinding = 45;
     } else if (pattern === 'Campuran') {
-      tambah('Gangguan campuran (PPOK/asma + fibrosis paru)', 'Tinggi',
-        `FVC ${klinis.values.fvcPct}% dan rasio ${klinis.values.ratioPct}% keduanya menurun.`);
+      probs.ppok = 60;
+      probs.ild = 55;
+      probs.dinding = 30;
     } else {
-      tambah('Fungsi paru dalam batas rujukan', 'Rendah', 'FVC, FEV1, dan rasio berada dalam rentang normal.');
+      probs.normal = 90;
     }
-    if (klinis.bronchodilator.positive) {
-      tambah('Asma (penyempitan saluran napas reversibel)', 'Tinggi', klinis.bronchodilator.note);
-    }
+    if (bdPositif) probs.asma = 90;
   } else {
-    if (pct < 80) {
-      tambah('Asma / PPOK (gangguan obstruktif)', pct < 50 ? 'Tinggi' : 'Sedang',
-        `PEF ${pct}% dari prediksi; perlu konfirmasi spirometri.`);
-      tambah('Gangguan restriktif paru', 'Rendah', 'Tidak dapat dipastikan tanpa volume paru.');
+    if (pct < 50) {
+      probs.asma = 75; probs.ppok = 55; probs.ild = 20; probs.dinding = 15; probs.normal = 5;
+    } else if (pct < 80) {
+      probs.asma = 55; probs.ppok = 40; probs.ild = 15; probs.dinding = 10; probs.normal = 20;
+    } else {
+      probs.normal = 85; probs.asma = 10; probs.ppok = 8; probs.ild = 5; probs.dinding = 5;
     }
-    if (quality.spreadPct > 20) {
-      tambah('Variabilitas berlebihan (kemungkinan asma tidak terkontrol)', 'Rendah',
-        `Rentang antar tiupan ${quality.spreadPct}%.`);
-    }
+    if (quality.spreadPct > 20) probs.asma = Math.min(95, probs.asma + 15);
   }
+
+  const alasan = {
+    asma: klinis
+      ? `Rasio FEV1/FVC ${klinis.values.ratioPct}% dan FEV1 ${klinis.values.fev1Pct}% prediksi${bdPositif ? '; reversibilitas positif sesuai kriteria GINA/ATS-ERS' : ''}.`
+      : `PEF ${pct}% dari prediksi; perlu spirometri lengkap dan uji bronkodilator.`,
+    ppok: klinis
+      ? `Pola obstruktif pada usia ${patient && patient.age ? patient.age : '—'} tahun; kaitkan dengan riwayat merokok dan gejala kronis (GOLD).`
+      : `PEF ${pct}% dari prediksi; konfirmasi pola dengan spirometri lengkap.`,
+    ild: klinis
+      ? `FVC ${klinis.values.fvcPct}% prediksi dengan rasio ${klinis.values.ratioPct}%; pertimbangkan volume paru dan pencitraan.`
+      : 'Tanpa FEV1/FVC, dugaan restriktif belum dapat dipastikan.',
+    bronkiektasis: 'Spirometri saja tidak spesifik; pertimbangkan bila ada batuk kronis atau sekret berlebih.',
+    dinding: 'Perlu pemeriksaan volume paru dan evaluasi dinding dada/otot napas.',
+    normal: klinis
+      ? 'FVC, FEV1, dan rasio berada dalam rentang normal menurut rujukan GLI-2012.'
+      : `PEF ${pct}% dari prediksi dengan kualitas tiupan ${String(quality.label || '').toLowerCase()}.`,
+  };
+
+  const conditions = [];
+  const tambah = (name, key) => {
+    const probability = probs[key];
+    conditions.push({
+      name,
+      likelihood: likelihoodFromProbability(probability),
+      probability,
+      rationale: alasan[key],
+    });
+  };
+  tambah('Asma', 'asma');
+  tambah('PPOK / bronkitis kronis / emfisema', 'ppok');
+  tambah('Penyakit paru interstisial / fibrosis paru', 'ild');
+  tambah('Bronkiektasis', 'bronkiektasis');
+  tambah('Gangguan restriktif dinding dada / otot napas', 'dinding');
+  tambah('Fungsi paru dalam batas rujukan', 'normal');
 
   const butuhRujukan = klinis
     ? pattern !== 'Normal' || severity !== 'Normal' || klinis.bronchodilator.positive === true
@@ -556,7 +648,7 @@ function ruleBasedDiagnosis({ patient, session, attempts, quality, note, clinica
       spirogram: klinis ? klinis.spirogram.note : 'Kurva spirogram tidak dikirim.',
       bronchodilator: klinis ? klinis.bronchodilator.note : 'Uji bronkodilator tidak dilakukan.',
       pattern_basis: patternReason,
-      possible_diagnoses: conditions.map((c) => `${c.name} (${c.likelihood})`),
+      possible_diagnoses: conditions.map((c) => `${c.name} (${c.likelihood} · ${c.probability}%)`),
     },
     spirometryComputed: spirometryComputed(klinis),
     quality: { technique: quality.label, note: quality.note },

@@ -2747,7 +2747,7 @@ function renderRingkasCetak(data) {
 
   const kondisi = Array.isArray(d.possible_conditions) && d.possible_conditions.length
     ? d.possible_conditions
-        .map((c) => `<div class="rc-kondisi"><b>${aman(c.name)}</b> — ${aman(c.likelihood)}<div>${aman(c.rationale)}</div></div>`)
+        .map((c) => `<div class="rc-kondisi"><b>${aman(c.name)}</b> — ${aman(c.likelihood)}${Number.isFinite(Number(c.probability)) ? ` · ${Math.round(Number(c.probability))}%` : ''}<div>${aman(c.rationale)}</div></div>`)
         .join('')
     : '<p>—</p>';
 
@@ -3206,7 +3206,7 @@ function renderDiagnosis(data) {
         <div class="bg-elev border border-line rounded-lg px-3 py-2.5">
           <div class="flex items-start justify-between gap-2">
             <p class="text-[13px] font-bold text-ink leading-snug">${escapeHtml(c.name)}</p>
-            <span class="chip ${LIK_CLASS[c.likelihood] || 'lik-Rendah'} shrink-0">${escapeHtml(c.likelihood)}</span>
+            <span class="chip ${LIK_CLASS[c.likelihood] || 'lik-Rendah'} shrink-0">${escapeHtml(c.likelihood)}${Number.isFinite(Number(c.probability)) ? ` · ${Math.round(Number(c.probability))}%` : ''}</span>
           </div>
           <p class="text-[12px] text-sub mt-1 leading-relaxed">${escapeHtml(c.rationale)}</p>
         </div>`
